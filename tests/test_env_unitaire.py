@@ -1,6 +1,6 @@
 """Vérifications de l'environnement de récompense (src/env.py).
 
-Lancer avec : uv run pytest tests/test_env.py
+Lancer avec : uv run pytest tests/test_env_unitaire.py
 """
 
 import sys
