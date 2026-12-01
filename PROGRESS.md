@@ -88,7 +88,7 @@ Une entrée par tâche terminée, bloquée ou modifiée.
 - Écart (ND12) : ajout d'une méthode `gnn_stochastique` (espérance exacte de la politique stochastique sous la loi produit, lue dans les tables) et de champs supplémentaires dans `eval.json` (`r_par_n`, `repartition_niveaux`, `gnn_egal_optimum`, `gnn_egal_tout_G`, `front_pareto`, `actions_gnn`) ; le format permet les champs supplémentaires. Test propre : `tests/test_evaluate.py::test_politique_stochastique`.
 - Preuve : `uv run pytest -q tests/acceptance/test_resultats.py -k eval` → `1 passed, 3 deselected in 0.02s`
 
-## T9 : Rapport (01:45)
+## T9 : Rapport (01:32)
 - Fait : `docs/rapport_nuit.md` (sections du plan dans l'ordre, NV01 à NV22, ND01 à ND13, tableau d'évaluation, interprétation, suite). `scripts/diagnostic_suivi.py` versé dans le dépôt (chiffres du diagnostic de T7, sortie dans `results/diagnostic_suivi.log`). Mesures ajoutées pour le rapport : r(gnn) − r(tout G) sur le test = +0,0017, erreur type 0,0007 (100 assemblages appariés) ; écart à l'optimum : moyenne 0,0097, médiane 0,0005.
 - Écart (ND13) : `tests/test_env.py` renommé `tests/test_env_unitaire.py`, car il portait le même nom que `tests/acceptance/test_env.py` et `uv run pytest -q` échouait à la collecte (« import file mismatch »). Tests d'acceptation non touchés.
 - Preuve : `uv run python scripts/check_plan.py --rapport && uv run pytest -q` → `RAPPORT CONFORME` puis `47 passed, 1 warning`.
