@@ -12,7 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import env  # noqa: E402
-from evaluate import metrics  # noqa: E402
+from evaluate import metrics, product_law  # noqa: E402
 from exhaustive import action_index, all_actions  # noqa: E402
 
 
@@ -45,3 +45,17 @@ def test_taux_et_verdict():
     assert alea["taux_fausses_alertes"] == pytest.approx(1 / 9)
     assert alea["justesse_verdict"] == pytest.approx(8 / 9)
     assert alea["ecart_optimum"] >= 0
+
+
+def test_politique_stochastique():
+    t, cfg = _table(), env.load_config()
+    P = np.array([[0.2, 0.1], [0.5, 0.6], [0.3, 0.3]])
+    w = product_law(P, t["actions"])
+    assert w.sum() == pytest.approx(1.0) and w[action_index([1, 2])] == pytest.approx(0.5 * 0.3)
+    sto = metrics([t], [w], cfg)
+    r = env.combine(t["tps"], t["err"], t["seuil"], cfg)
+    assert sto["r"] == pytest.approx(float(w @ r))
+    dirac = np.zeros(9)
+    dirac[action_index([1, 1])] = 1.0                 # un vecteur dirac redonne l'action seule
+    a, b = metrics([t], [dirac], cfg), metrics([t], [action_index([1, 1])], cfg)
+    assert all(a[k] == pytest.approx(b[k]) for k in a if k != "r_par_assemblage")

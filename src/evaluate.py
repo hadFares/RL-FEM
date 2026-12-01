@@ -41,7 +41,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
 FIGURES = ROOT / "figures"
 TABLES = RESULTS / "cache" / "tables_test.pkl"
-METHODS = ["gnn", "tout_F", "tout_G", "tout_U", "aleatoire", "optimum"]
+METHODS = ["gnn", "gnn_stochastique", "tout_F", "tout_G", "tout_U", "aleatoire", "optimum"]
 
 
 def test_tables(cfg, processes):
@@ -68,35 +68,48 @@ def load_policy(path=RESULTS / "model.pt"):
     return policy.eval()
 
 
-def gnn_actions(policy, assemblies):
+def gnn_probs(policy, assemblies):
+    """Matrices P (3, n) de la politique pour chaque assemblage."""
     out = []
     with torch.no_grad():
         for asm in assemblies:
             A, X = build_graph(asm)
             P = policy(torch.tensor(A, dtype=torch.float32), torch.tensor(X, dtype=torch.float32))
-            out.append(P.argmax(0).tolist())
+            out.append(P.numpy().astype(float))
     return out
 
 
+def product_law(P, actions):
+    """pi(a | s) = prod_i P[a_i, i] pour chaque ligne de actions (m, n) : loi produit (F4)."""
+    return np.prod(P[actions, np.arange(P.shape[1])], axis=1)
+
+
 def metrics(tables, choice, cfg):
-    """choice[k] : indice de l'action choisie pour tables[k], ou None pour la loi uniforme."""
+    """choice[k] pour tables[k] : indice de l'action choisie, None pour la loi uniforme, ou un
+    vecteur de probabilités sur les 3^n actions (espérance exacte d'une politique stochastique)."""
     r, tps, err, seuil, gap, verdict = [], [], [], [], [], []
     missed = exceed = false_alarm = safe = 0.0
-    for t, idx in zip(tables, choice):
+    for t, c in zip(tables, choice):
         rr = rewards(t, cfg)
-        sel = np.arange(len(rr)) if idx is None else np.array([idx])
+        if c is None:
+            w = np.full(len(rr), 1 / len(rr))
+        elif np.ndim(c) == 0:
+            w = np.zeros(len(rr))
+            w[c] = 1.0
+        else:
+            w = np.asarray(c, dtype=float)
         hot_f = t["Mf"] > t["T_crit"]
-        hot_g = t["Mg"][sel] > t["T_crit"]                          # (m, n)
-        missed += (hot_f & ~hot_g).sum(1).mean()
-        false_alarm += (~hot_f & hot_g).sum(1).mean()
+        hot_g = t["Mg"] > t["T_crit"]                               # (3^n, n)
+        missed += w @ (hot_f & ~hot_g).sum(1)
+        false_alarm += w @ (~hot_f & hot_g).sum(1)
         exceed += hot_f.sum()
         safe += (~hot_f).sum()
-        verdict.append(np.mean(hot_g.any(1) == hot_f.any()))
-        r.append(rr[sel].mean())
-        tps.append(t["tps"][sel].mean())
-        err.append(t["err"][sel].mean())
-        seuil.append(t["seuil"][sel].mean())
-        gap.append(rr.max() - rr[sel].mean())
+        verdict.append(w @ (hot_g.any(1) == hot_f.any()))
+        r.append(w @ rr)
+        tps.append(w @ t["tps"])
+        err.append(w @ t["err"])
+        seuil.append(w @ t["seuil"])
+        gap.append(rr.max() - w @ rr)
     return {"r": float(np.mean(r)), "tps": float(np.mean(tps)), "err": float(np.mean(err)),
             "seuil": float(np.mean(seuil)),
             "taux_depassements_manques": float(missed / exceed) if exceed else 0.0,
@@ -165,7 +178,7 @@ def plot_error_cost(results, front):
 
     fig, ax = plt.subplots(figsize=(8, 6))
     ax.plot(*zip(*front), "-", color="0.5", lw=1.5, label="front de Pareto exhaustif (moyenne)")
-    styles = {"gnn": ("*", "C3", 220), "tout_F": ("s", "k", 70), "tout_G": ("D", "C0", 70),
+    styles = {"gnn": ("*", "C3", 220), "gnn_stochastique": ("P", "C3", 90), "tout_F": ("s", "k", 70), "tout_G": ("D", "C0", 70),
               "tout_U": ("v", "C2", 80), "aleatoire": ("x", "C7", 80), "optimum": ("o", "C1", 80)}
     for name, (m, c, s) in styles.items():
         v = results[name]
@@ -196,9 +209,11 @@ def main():
     n_range = tuple(cfg["n_range"])
     assemblies = [generate_assembly(n_range, t["seed"]) for t in tables]
     policy = load_policy()
-    gnn = gnn_actions(policy, assemblies)
+    probs = gnn_probs(policy, assemblies)
+    gnn = [P.argmax(0).tolist() for P in probs]
     choices = {
         "gnn": [action_index(a) for a in gnn],
+        "gnn_stochastique": [product_law(P, t["actions"]) for P, t in zip(probs, tables)],
         "tout_F": [action_index([FINE] * len(t["Mf"])) for t in tables],
         "tout_G": [action_index([COARSE] * len(t["Mf"])) for t in tables],
         "tout_U": [action_index([ONE_NODE] * len(t["Mf"])) for t in tables],
