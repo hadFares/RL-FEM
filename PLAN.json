@@ -51,7 +51,7 @@
       ],
       "verif": "uv run pytest -q tests/acceptance/test_garde.py",
       "bloquable": false,
-      "passes": false,
+      "passes": true,
       "raison": ""
     },
     {

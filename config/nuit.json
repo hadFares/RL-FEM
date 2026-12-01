@@ -20,18 +20,39 @@
     "entropie": 0.01,
     "grad_clip": 0.5
   },
-  "n_range": null,
+  "n_range": [
+    3,
+    6
+  ],
   "graines": {
-    "entrainement": null,
-    "calibration": null,
-    "test": null
+    "entrainement": [
+      0,
+      2000
+    ],
+    "calibration": [
+      500000,
+      500030
+    ],
+    "test": [
+      600000,
+      600100
+    ]
   },
-  "K": null,
+  "K": 5,
   "budget": {
-    "n_assemblages_entrainement": null,
-    "iterations": null,
-    "minutes_entrainement": null,
-    "jeu": null,
-    "processus": null
+    "n_assemblages_entrainement": 2000,
+    "iterations": 3000,
+    "minutes_entrainement": 150,
+    "jeu": "fixe",
+    "processus": 5
+  },
+  "n_range_calibration": [
+    3,
+    4
+  ],
+  "n_max_exhaustif": 6,
+  "politique": {
+    "cachee": 64,
+    "activation": "ReLU (couches internes), tanh (sortie de upd_k)"
   }
 }
