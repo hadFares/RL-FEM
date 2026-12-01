@@ -29,3 +29,9 @@ Une entrée par tâche terminée, bloquée ou modifiée.
 - Mémoire : avec OpenBLAS par défaut (12 fils), un processus qui importe gmsh/scikit-fem engage 1 030 Mo (74 Mo utilisés) et torch 560 Mo, pour ~2,4 Go engageables sur la machine. Avec `OPENBLAS_NUM_THREADS=1` : 53 Mo (pic 143 Mo après 60 résolutions) et 188 Mo, à vitesse égale. Les scripts d'entrée fixent donc un fil BLAS (ND05).
 - Preuve : `uv run pytest -q tests/acceptance/test_garde.py` → `5 passed in 2.92s`
 - Écarts au plan (ND04) : champs ajoutés à `config/nuit.json` : `n_range_calibration` = [3, 4], `n_max_exhaustif` = 6, `politique` (taille cachée, activations). Le format permettait des champs supplémentaires.
+
+## T3 : Environnement de récompense (01:02)
+- Fait : `src/env.py` : `reward(assembly, levels) -> (r, Tps, Err, Seuil)` (poids lus dans config/nuit.json à chaque appel) ; `components()` renvoie aussi M_i^f, M_i^g, N, N_f (pour l'évaluation) ; `combine()` recalcule r pour d'autres poids sans nouvelle résolution (calibration). Tests propres : `tests/test_env.py` (champ affine reproduit exactement, égalité avec `probes` à 1e-10, cache, bilan d'énergie d'une action mélangée).
+- Preuve : `uv run pytest -q tests/acceptance/test_env.py` → `12 passed in 6.18s` ; `tests/test_env.py` → `4 passed`.
+- Écarts au plan (ND06) : le cache de T_f est indexé par l'assemblage entier (`repr` : graine, plaques, h, T_inf, T_crit) et non par la graine seule, car une même graine donne des assemblages différents selon `n_range` (test `test_cache_distingue_les_assemblages`). Cache borné à 32 assemblages par processus.
+- Écart (ND07) : pour l'action tout fin, `components` renvoie directement Tps = 1, Err = 0, Seuil = 0 (c'est la référence par définition) au lieu de remailler.
