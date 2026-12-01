@@ -138,7 +138,7 @@
       ],
       "verif": "uv run pytest -q tests/acceptance/test_resultats.py -k train",
       "bloquable": true,
-      "passes": false,
+      "passes": true,
       "raison": ""
     },
     {
