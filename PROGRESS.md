@@ -43,3 +43,9 @@ Une entrée par tâche terminée, bloquée ou modifiée.
 - Échelle de Err (action tout U) : min 0,033 K, médiane 1,41 K, max 49,7 K ; tout G : 0,004 / 0,16 / 12,9 K. Échauffement ΔT_f : 1,6 / 26 / 679 K. Corrélation entre log Err(tout U) et log ΔT_f : 0,91, ce qui confirme la limite connue (beta pèse plus sur les assemblages chauds) ; non corrigée, comme demandé.
 - Preuve : `uv run pytest -q tests/acceptance/test_exhaustif.py` → `2 passed` ; `test_resultats.py -k calibration` → `1 passed, 3 deselected`.
 - Écarts au plan : aucun.
+
+## T5 : Graphe (A, X) et politique GNN (01:17)
+- Fait : `src/graph.py` : `build_graph(assembly) -> (A, X)`, A = longueurs de contact [mm], X = 19 caractéristiques brutes (14 propres à la plaque, 5 globales copiées dans chaque ligne, liste `FEATURES`). `src/policy.py` : `GNNPolicy` / `make_policy(in_dim, K)`, couche de F5, msg_k et rho = MLP à une couche cachée ReLU, upd_k = MLP suivi de tanh, taille cachée 64, dernière couche de rho initialisée petite (loi presque uniforme au départ). Standardisation de X et échelle de A en tampons du module (`set_normalization`), donc la politique prend les (A, X) bruts. Tests propres : `tests/test_graph.py`.
+- Preuve : `uv run pytest -q tests/acceptance/test_graph_policy.py` → `5 passed in 2.74s` ; `tests/test_graph.py` → `2 passed`.
+- Choix (NV09, NV15, NV17), détaillés au rapport : longueurs géométriques en cm ; q entré sous la forme log(1 + q) (q = 0 hors de la source) ; rapport de danger entré en log ; tanh en sortie de upd_k pour borner Z (sinon, avec A brut en mm, les scores explosent et le softmax donne des probabilités nulles).
+- Écarts au plan : aucun.

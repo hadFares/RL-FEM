@@ -102,7 +102,7 @@
       ],
       "verif": "uv run pytest -q tests/acceptance/test_graph_policy.py",
       "bloquable": false,
-      "passes": false,
+      "passes": true,
       "raison": ""
     },
     {
