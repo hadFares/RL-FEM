@@ -29,7 +29,17 @@ def evaluate_all(assembly: Assembly, cfg: dict | None = None) -> dict:
         "Mf": ref.maxima,
         "N_f": len(ref.nodes),
         "dT_f": float(ref.T.max() - assembly.T_inf),
+        "T_crit": assembly.T_crit,
+        "T_inf": assembly.T_inf,
     }
+
+
+def action_index(levels) -> int:
+    """Rang d'une action dans all_actions(n) (écriture en base 3)."""
+    idx = 0
+    for lv in levels:
+        idx = 3 * idx + int(lv)
+    return idx
 
 
 def rewards(table: dict, cfg: dict | None = None) -> np.ndarray:
