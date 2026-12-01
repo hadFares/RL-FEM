@@ -191,7 +191,7 @@ def plot_error_cost(results, fronts):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    styles = {"gnn": ("*", "C3", 220), "gnn_stochastique": ("P", "C3", 90), "gnn_nuit1": ("*", "C4", 120),
+    styles = {"gnn": ("*", "C3", 220), "gnn_stochastique": ("P", "C3", 90), "gnn_nuit1": ("*", "C4", 120), "gnn_v2": ("*", "C5", 120), "gnn_ablation": ("*", "C9", 120),
               "tout_F": ("s", "k", 70), "tout_G": ("D", "C0", 70), "tout_U": ("v", "C2", 80),
               "aleatoire": ("x", "C7", 80), "optimum": ("o", "C1", 80)}
     fig, axes = plt.subplots(1, 2, figsize=(15, 6))
