@@ -91,3 +91,23 @@ def build_graph(assembly: Assembly) -> tuple[np.ndarray, np.ndarray]:
                      np.log(q.max() / (2 * h * dT_crit))])
     X = np.hstack([own, np.tile(glob, (len(plates), 1))])
     return A, X
+
+
+# v2 : grandeurs tirées d'une résolution tout U (un nœud par plaque, ~0,01 s)
+U_FEATURES = ["chauffe_U_sur_dTcrit", "log_chauffe_U"]
+
+
+def u_features_from_temperatures(T_U: np.ndarray, assembly: Assembly) -> np.ndarray:
+    """(n, 2) : échauffement de chaque plaque dans la résolution tout U, rapporté à
+    Delta T_crit = T_crit - T_inf, et son log (K). T_U : maximum nodal de chaque plaque [°C]."""
+    rise = np.maximum(np.asarray(T_U, dtype=float) - assembly.T_inf, 1e-3)
+    return np.column_stack([rise / (assembly.T_crit - assembly.T_inf), np.log(rise)])
+
+
+def u_features(assembly: Assembly) -> np.ndarray:
+    """Résout l'assemblage tout U puis renvoie u_features_from_temperatures (n, 2)."""
+    from env import solve_levels   # import tardif : graph ne dépend de env que pour la v2
+    from mesh import ONE_NODE
+
+    sol = solve_levels(assembly, [ONE_NODE] * len(assembly.plates))
+    return u_features_from_temperatures(sol.maxima, assembly)

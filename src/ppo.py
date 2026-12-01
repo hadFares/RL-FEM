@@ -22,11 +22,15 @@ def joint_logprob_from_log(logP: torch.Tensor, levels: torch.Tensor) -> torch.Te
     return logP.T.gather(1, levels.T).sum(0)
 
 
-def advantages(R: torch.Tensor, eps: float = 1e-8) -> torch.Tensor:
-    """R de forme (B, G) : r_g moins la moyenne des autres tirages du même assemblage,
-    puis moyenne 0 et écart-type 1 sur tout le lot."""
+def advantages(R: torch.Tensor, eps: float = 1e-8, norm: str = "lot") -> torch.Tensor:
+    """R de forme (B, G) : r_g moins la moyenne des autres tirages du même assemblage, puis
+    norm = "lot" : moyenne 0 et écart-type 1 sur tout le lot (nuit 1) ;
+    norm = "groupe" (v2) : chaque assemblage divisé par l'écart-type de ses propres tirages, pour
+    qu'un assemblage chaud (récompenses très étalées) ne domine pas le lot."""
     G = R.shape[1]
     A = R - (R.sum(dim=1, keepdim=True) - R) / (G - 1)
+    if norm == "groupe":
+        return A / (R.std(dim=1, keepdim=True) + eps)
     return (A - A.mean()) / (A.std() + eps)
 
 

@@ -14,6 +14,8 @@ reçoit la même réponse qu'en tout fin ; écart à l'optimum = r(optimum) - r(
 
 Lancer avec : uv run python src/evaluate.py [--tables-seulement] [--processus 5]
 Écrit results/eval.json, figures/courbes_entrainement.png et figures/erreur_cout.png.
+v2 : NUIT_CONFIG=config/v2.json -> dossiers "dossier_resultats" et "dossier_figures" de la
+configuration, récompense de la v2 (lue dans les mêmes tables, sans nouvelle résolution).
 """
 
 import parallel  # noqa: F401  (un seul fil BLAS, avant numpy)
@@ -29,7 +31,7 @@ import numpy as np
 import env
 from exhaustive import action_index, all_actions, evaluate_all_task, rewards
 from generator import generate_assembly
-from graph import build_graph
+from graph import build_graph, u_features
 from mesh import COARSE, FINE, ONE_NODE
 
 if __name__ != "__mp_main__":   # les processus de calcul (spawn) n'ont pas besoin de torch
@@ -61,10 +63,17 @@ def test_tables(cfg, processes):
     return [tables[s] for s in seeds]
 
 
-def load_policy(path=RESULTS / "model.pt"):
-    m = torch.load(path, weights_only=False)
+def set_output(cfg):
+    global RESULTS, FIGURES
+    RESULTS = ROOT / cfg.get("dossier_resultats", "results")
+    FIGURES = ROOT / cfg.get("dossier_figures", "figures")
+
+
+def load_policy(path=None):
+    m = torch.load(path or RESULTS / "model.pt", weights_only=False)
     policy = make_policy(m["in_dim"], m["K"], m["hidden"])
     policy.load_state_dict(m["state_dict"])
+    policy.entrees = m.get("entrees", "base")
     return policy.eval()
 
 
@@ -74,6 +83,8 @@ def gnn_probs(policy, assemblies):
     with torch.no_grad():
         for asm in assemblies:
             A, X = build_graph(asm)
+            if getattr(policy, "entrees", "base") == "plus_U":
+                X = np.hstack([X, u_features(asm)])
             P = policy(torch.tensor(A, dtype=torch.float32), torch.tensor(X, dtype=torch.float32))
             out.append(P.numpy().astype(float))
     return out
@@ -203,6 +214,7 @@ def main():
     ap.add_argument("--processus", type=int)
     args = ap.parse_args()
     cfg = env.load_config()
+    set_output(cfg)
     tables = test_tables(cfg, args.processus or cfg["budget"]["processus"])
     if args.tables_seulement:
         return
@@ -248,7 +260,7 @@ def main():
         "actions_gnn": {str(t["seed"]): a for t, a in zip(tables, gnn)},
     }
     (RESULTS / "eval.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
-    FIGURES.mkdir(exist_ok=True)
+    FIGURES.mkdir(parents=True, exist_ok=True)
     plot_training()
     plot_error_cost(results, front)
     print(json.dumps({k: v for k, v in out.items() if k not in ("actions_gnn", "front_pareto")}, indent=2))

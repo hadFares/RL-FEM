@@ -13,6 +13,10 @@ Les poids et (delta, tau) sont lus dans config/nuit.json. T_g est évalué aux n
 interpolation P1 exacte (comme basis.probes de scikit-fem, mais en localisant les points pièce
 par pièce avec un arbre k-d : probes compare tous les points à tous les triangles candidats,
 ce qui demande plus d'un gigaoctet dès 4 plaques en maillage fin).
+
+v2 : le fichier de configuration peut être choisi par la variable d'environnement NUIT_CONFIG
+(héritée par les processus de calcul) ; avec "err_relatif": true dans "recompense", Err est
+divisé par l'échauffement de la référence fine, Delta T_f = max T_f - T_inf (sans unité).
 """
 
 import hashlib
@@ -31,14 +35,20 @@ from assembly import Assembly
 from heat import assemble_heat
 from mesh import FINE, build_mesh
 
-CONFIG = Path(__file__).resolve().parents[1] / "config" / "nuit.json"
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG = ROOT / "config" / "nuit.json"
 
 # heat.to_skfem passe des tableaux non contigus : scikit-fem le signale à chaque résolution
 logging.getLogger("skfem").setLevel(logging.ERROR)
 
 
+def config_path() -> Path:
+    """config/nuit.json, ou le fichier désigné par NUIT_CONFIG (chemin relatif à la racine)."""
+    return ROOT / os.environ["NUIT_CONFIG"] if os.environ.get("NUIT_CONFIG") else CONFIG
+
+
 def load_config() -> dict:
-    return json.loads(CONFIG.read_text(encoding="utf-8"))
+    return json.loads(config_path().read_text(encoding="utf-8"))
 
 
 @dataclass
@@ -163,7 +173,7 @@ def components(assembly: Assembly, levels, ref: Solution | None = None, cfg: dic
     Mf = ref.maxima
     if all(lv == FINE for lv in levels):            # l'action de référence, par définition
         return {"tps": 1.0, "err": 0.0, "seuil": 0.0, "Mf": Mf, "Mg": Mf.copy(),
-                "N": len(ref.nodes), "N_f": len(ref.nodes)}
+                "N": len(ref.nodes), "N_f": len(ref.nodes), "dT_f": heating(ref, assembly)}
 
     sol = solve_levels(assembly, levels)
     tps = (len(sol.nodes) / len(ref.nodes)) ** c["exposant_tps"]
@@ -176,12 +186,21 @@ def components(assembly: Assembly, levels, ref: Solution | None = None, cfg: dic
     if c["seuil_normalise_par_n"]:
         seuil /= n
     return {"tps": float(tps), "err": err, "seuil": seuil, "Mf": Mf, "Mg": Mg,
-            "N": len(sol.nodes), "N_f": len(ref.nodes)}
+            "N": len(sol.nodes), "N_f": len(ref.nodes), "dT_f": heating(ref, assembly)}
 
 
-def combine(tps: float, err: float, seuil: float, cfg: dict | None = None) -> float:
-    """r = -(alpha Tps + beta Err + gamma Seuil)."""
+def heating(ref: Solution, assembly: Assembly) -> float:
+    """Delta T_f = max T_f - T_inf : échauffement de la référence fine [K]."""
+    return float(ref.T.max() - assembly.T_inf)
+
+
+def combine(tps, err, seuil, cfg: dict | None = None, dT_f=None):
+    """r = -(alpha Tps + beta Err + gamma Seuil), avec Err / Delta T_f si "err_relatif" (v2)."""
     c = (cfg or load_config())["recompense"]
+    if c.get("err_relatif", False):
+        if dT_f is None:
+            raise ValueError("err_relatif : Delta T_f est nécessaire")
+        err = err / dT_f
     return -(c["alpha"] * tps + c["beta"] * err + c["gamma"] * seuil)
 
 
@@ -194,7 +213,7 @@ def components_task(args) -> list[tuple]:
     out = []
     for a in actions:
         d = components(assembly, a, ref=ref, cfg=cfg)
-        out.append((d["tps"], d["err"], d["seuil"], tuple(float(m) for m in d["Mg"])))
+        out.append((d["tps"], d["err"], d["seuil"], tuple(float(m) for m in d["Mg"]), d["dT_f"]))
     return out
 
 
@@ -202,4 +221,4 @@ def reward(assembly: Assembly, levels) -> tuple[float, float, float, float]:
     """(r, Tps, Err, Seuil) de l'action `levels` sur `assembly`."""
     cfg = load_config()
     d = components(assembly, levels, cfg=cfg)
-    return combine(d["tps"], d["err"], d["seuil"], cfg), d["tps"], d["err"], d["seuil"]
+    return combine(d["tps"], d["err"], d["seuil"], cfg, d["dT_f"]), d["tps"], d["err"], d["seuil"]

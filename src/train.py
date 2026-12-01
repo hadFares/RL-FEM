@@ -10,6 +10,10 @@ budget.minutes_entrainement minutes cumulées ; il écrit alors results/train_su
 
 Lancer avec : uv run python src/train.py [--resume] [--minutes 55]
 Relance (§4.4, au plus 2) : uv run python src/train.py --relance --lr 1e-3 --entropie 0.02
+
+v2 (options lues dans la configuration, NUIT_CONFIG=config/v2.json) : "dossier_resultats" ;
+"entrees": "plus_U" (2 grandeurs d'une résolution tout U ajoutées à X) ;
+ppo.normalisation_avantages = "groupe" ; recompense.err_relatif.
 """
 
 import parallel  # noqa: F401  (un seul fil BLAS, avant numpy)
@@ -25,7 +29,7 @@ import numpy as np
 
 import env
 from generator import generate_assembly
-from graph import FEATURES, build_graph
+from graph import FEATURES, U_FEATURES, build_graph, u_features
 
 if __name__ != "__mp_main__":   # les processus de calcul (spawn) n'ont pas besoin de torch
     import torch
@@ -49,6 +53,41 @@ SAVE_EVERY = 25     # itérations entre deux points de reprise
 N_ALEATOIRE = 16    # tirages de la politique aléatoire par assemblage de suivi
 
 
+def set_output(cfg):
+    """Fichiers de sortie dans cfg["dossier_resultats"] (results/ par défaut)."""
+    global RESULTS, CHECKPOINT, MODEL, LOG, LOG_EVAL, SUMMARY
+    RESULTS = ROOT / cfg.get("dossier_resultats", "results")
+    CHECKPOINT, MODEL = RESULTS / "checkpoint.pt", RESULTS / "model.pt"
+    LOG, LOG_EVAL, SUMMARY = RESULTS / "train_log.csv", RESULTS / "train_eval.csv", RESULTS / "train_summary.json"
+
+
+def in_features(cfg):
+    return FEATURES + (U_FEATURES if cfg.get("entrees") == "plus_U" else [])
+
+
+def graph_with_inputs(assembly, cfg, u_cache=None):
+    """(A, X) avec, si cfg["entrees"] == "plus_U", les grandeurs de la résolution tout U."""
+    A, X = build_graph(assembly)
+    if cfg.get("entrees") == "plus_U":
+        U = u_cache[assembly.seed] if u_cache is not None and assembly.seed in u_cache else u_features(assembly)
+        X = np.hstack([X, U])
+    return A, X
+
+
+def u_features_cached(assemblies):
+    """Grandeurs tout U des assemblages d'entraînement, gardées sur disque (une résolution chacun)."""
+    import pickle
+    path = ROOT / "results" / "cache" / "u_features_train.pkl"
+    cache = pickle.loads(path.read_bytes()) if path.exists() else {}
+    missing = [a for a in assemblies if a.seed not in cache]
+    for a in missing:
+        cache[a.seed] = u_features(a)
+    if missing:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(pickle.dumps(cache))
+    return cache
+
+
 class Data:
     """Jeu d'entraînement fixe : assemblages, graphes en tenseurs, statistiques de normalisation."""
 
@@ -56,7 +95,8 @@ class Data:
         n_range = tuple(cfg["n_range"])
         seeds = range(*cfg["graines"]["entrainement"])
         self.assemblies = [generate_assembly(n_range, s) for s in seeds]
-        graphs = [build_graph(a) for a in self.assemblies]
+        u_cache = u_features_cached(self.assemblies) if cfg.get("entrees") == "plus_U" else None
+        graphs = [graph_with_inputs(a, cfg, u_cache) for a in self.assemblies]
         self.A = [torch.tensor(A, dtype=torch.float32) for A, _ in graphs]
         self.X = [torch.tensor(X, dtype=torch.float32) for _, X in graphs]
         X_all = np.vstack([X for _, X in graphs])
@@ -101,8 +141,8 @@ class Rewards:
         return sum(len(t[1]) for t in tasks)
 
     def r(self, seed, action):
-        tps, err, seuil, _ = self.cache[(seed, action)]
-        return env.combine(tps, err, seuil, self.cfg)
+        tps, err, seuil, _, dT_f = self.cache[(seed, action)]
+        return env.combine(tps, err, seuil, self.cfg, dT_f)
 
 
 def mean_reward(rewards, data, idx, actions):
@@ -132,8 +172,9 @@ def ppo_iteration(policy, opt, data, rewards, idx, p, gen):
     seeds = [data.assemblies[i].seed for i in idx]
     n_new = rewards.fill([(data.assemblies[i], per_asm[g][b]) for b, i in enumerate(idx) for g in range(G)])
     terms = np.array([[rewards.cache[(seeds[b], per_asm[g][b])][:3] for g in range(G)] for b in range(B)])
-    R = torch.tensor(env.combine(terms[..., 0], terms[..., 1], terms[..., 2], rewards.cfg), dtype=torch.float32)
-    adv = ppo.advantages(R)
+    dT = np.array([[rewards.cache[(seeds[b], per_asm[g][b])][4] for g in range(G)] for b in range(B)])
+    R = torch.tensor(env.combine(terms[..., 0], terms[..., 1], terms[..., 2], rewards.cfg, dT), dtype=torch.float32)
+    adv = ppo.advantages(R, eps=p.get("eps_avantages", 1e-8), norm=p.get("normalisation_avantages", "lot"))
 
     flat_b = torch.arange(B).repeat_interleave(G)
     flat_g = torch.arange(G).repeat(B)
@@ -173,7 +214,7 @@ def save(path, obj):
 
 def new_policy(cfg, data, seed):
     torch.manual_seed(seed)
-    policy = make_policy(len(FEATURES), cfg["K"], cfg["politique"]["cachee"])
+    policy = make_policy(len(in_features(cfg)), cfg["K"], cfg["politique"]["cachee"])
     policy.set_normalization(data.x_mean, data.x_std, data.a_scale)
     return policy
 
@@ -207,6 +248,8 @@ def main():
     RESULTS.mkdir(exist_ok=True)
 
     cfg = env.load_config()
+    set_output(cfg)
+    RESULTS.mkdir(parents=True, exist_ok=True)
     p, budget = dict(cfg["ppo"]), cfg["budget"]
     data = Data(cfg)
 
@@ -252,8 +295,9 @@ def main():
         state.update(policy=policy.state_dict(), opt=opt.state_dict(), gen=gen.get_state(),
                      rng=rng.bit_generator.state, minutes=minutes_before + (time.time() - t0) / 60)
         save(CHECKPOINT, state)
-        save(MODEL, {"state_dict": policy.state_dict(), "in_dim": len(FEATURES), "K": cfg["K"],
-                     "hidden": cfg["politique"]["cachee"], "features": FEATURES})
+        save(MODEL, {"state_dict": policy.state_dict(), "in_dim": len(in_features(cfg)), "K": cfg["K"],
+                     "hidden": cfg["politique"]["cachee"], "features": in_features(cfg),
+                     "entrees": cfg.get("entrees", "base")})
 
     arret = None
     with parallel.make_pool(budget["processus"]) as pool:

@@ -1,0 +1,66 @@
+{
+  "_note": "Configuration de la v2 (branche v2-recompense-et-entrainement). Mêmes assemblages, mêmes graines et même jeu de test que la nuit 1 ; changements listés dans changements_v2 et justifiés dans docs/rapport_v2.md. Utilisée avec NUIT_CONFIG=config/v2.json.",
+  "recompense": {
+    "alpha": 1.0,
+    "beta": null,
+    "gamma": 2.0,
+    "delta_K": 5.0,
+    "tau_K": 2.0,
+    "exposant_tps": 1.5,
+    "err_normalise_par_n": true,
+    "seuil_normalise_par_n": false,
+    "err_relatif": true
+  },
+  "ppo": {
+    "B": 16,
+    "G": 16,
+    "epochs": 4,
+    "minibatch": 64,
+    "clip": 0.2,
+    "lr": 0.0003,
+    "entropie": 0.1,
+    "grad_clip": 0.5,
+    "normalisation_avantages": "groupe",
+    "eps_avantages": 0.0001
+  },
+  "n_range": [
+    3,
+    6
+  ],
+  "graines": {
+    "entrainement": [
+      0,
+      2000
+    ],
+    "calibration": [
+      500000,
+      500030
+    ],
+    "test": [
+      600000,
+      600100
+    ]
+  },
+  "K": 5,
+  "budget": {
+    "n_assemblages_entrainement": 2000,
+    "iterations": 6000,
+    "minutes_entrainement": 100,
+    "jeu": "fixe",
+    "processus": 5
+  },
+  "n_range_calibration": [
+    3,
+    4
+  ],
+  "n_max_exhaustif": 6,
+  "politique": {
+    "cachee": 64,
+    "activation": "ReLU (couches internes), tanh (sortie de upd_k)"
+  },
+  "changements_hyperparametres": [],
+  "dossier_resultats": "results/v2",
+  "dossier_figures": "figures/v2",
+  "entrees": "plus_U",
+  "changements_v2": []
+}

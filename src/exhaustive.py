@@ -44,7 +44,7 @@ def action_index(levels) -> int:
 
 def rewards(table: dict, cfg: dict | None = None) -> np.ndarray:
     """r de chaque action d'une table de evaluate_all, avec les poids de cfg."""
-    return env.combine(table["tps"], table["err"], table["seuil"], cfg)
+    return env.combine(table["tps"], table["err"], table["seuil"], cfg, table.get("dT_f"))
 
 
 def optimum(assembly: Assembly) -> tuple[list[int], float]:
