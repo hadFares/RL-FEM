@@ -1,0 +1,51 @@
+{
+  "config": "config\\v2.json",
+  "n": 100,
+  "politiques": {
+    "tout_G": {
+      "r": -0.19981050145277757,
+      "moins_tout_G": 0.0,
+      "erreur_type": 0.0,
+      "marge_comblee": 0.0,
+      "meilleur_que_G": 0,
+      "moins_bon_que_G": 0,
+      "egal_optimum": 29
+    },
+    "optimum": {
+      "r": -0.15128078356457098,
+      "moins_tout_G": 0.048529717888206605,
+      "erreur_type": 0.006164917273037163,
+      "marge_comblee": 1.0,
+      "meilleur_que_G": 71,
+      "moins_bon_que_G": 0,
+      "egal_optimum": 100
+    },
+    "nuit1": {
+      "r": -0.2448474769058222,
+      "moins_tout_G": -0.045036975453044636,
+      "erreur_type": 0.01232381961532454,
+      "marge_comblee": -0.9280287916940322,
+      "meilleur_que_G": 17,
+      "moins_bon_que_G": 48,
+      "egal_optimum": 15
+    },
+    "ablation": {
+      "r": -0.23076810940005185,
+      "moins_tout_G": -0.03095760794727427,
+      "erreur_type": 0.013656488272937311,
+      "marge_comblee": -0.6379103216422652,
+      "meilleur_que_G": 27,
+      "moins_bon_que_G": 54,
+      "egal_optimum": 18
+    },
+    "v2": {
+      "r": -0.16939000872968252,
+      "moins_tout_G": 0.03042049272309504,
+      "erreur_type": 0.006552285937542497,
+      "marge_comblee": 0.6268425625958077,
+      "meilleur_que_G": 49,
+      "moins_bon_que_G": 14,
+      "egal_optimum": 47
+    }
+  }
+}

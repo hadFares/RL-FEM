@@ -1,0 +1,52 @@
+it  4150 | r -0.201 | r_det(50) -0.178 | tps 0.058 err 0.099 seuil 0.011 | H 0.411 | F/G/U 0.20/0.69/0.11 | 0.3 s | 55.2 min | cache 89382
+it  4200 | r -0.242 | r_det(50) -0.182 | tps 0.077 err 0.127 seuil 0.005 | H 0.529 | F/G/U 0.17/0.66/0.17 | 0.4 s | 55.6 min | cache 89768
+it  4250 | r -0.155 | r_det(50) -0.183 | tps 0.053 err 0.100 seuil 0.007 | H 0.370 | F/G/U 0.18/0.74/0.08 | 0.3 s | 55.9 min | cache 90064
+it  4300 | r -0.175 | r_det(50) -0.178 | tps 0.052 err 0.175 seuil 0.000 | H 0.458 | F/G/U 0.16/0.71/0.14 | 0.2 s | 56.3 min | cache 90415
+it  4350 | r -0.206 | r_det(50) -0.184 | tps 0.072 err 0.135 seuil 0.005 | H 0.479 | F/G/U 0.21/0.64/0.16 | 1.2 s | 56.7 min | cache 90719
+it  4400 | r -0.197 | r_det(50) -0.174 | tps 0.055 err 0.092 seuil 0.014 | H 0.403 | F/G/U 0.18/0.71/0.11 | 0.2 s | 57.2 min | cache 91112
+it  4450 | r -0.193 | r_det(50) -0.174 | tps 0.069 err 0.126 seuil 0.007 | H 0.394 | F/G/U 0.21/0.67/0.12 | 0.2 s | 57.6 min | cache 91528
+it  4500 | r -0.208 | r_det(50) -0.175 | tps 0.061 err 0.113 seuil 0.006 | H 0.397 | F/G/U 0.19/0.70/0.11 | 0.3 s | 58.0 min | cache 91877
+it  4550 | r -0.151 | r_det(50) -0.178 | tps 0.062 err 0.068 seuil 0.001 | H 0.370 | F/G/U 0.17/0.73/0.10 | 0.7 s | 58.4 min | cache 92195
+it  4600 | r -0.177 | r_det(50) -0.173 | tps 0.049 err 0.095 seuil 0.007 | H 0.396 | F/G/U 0.17/0.74/0.09 | 0.3 s | 58.8 min | cache 92463
+it  4650 | r -0.165 | r_det(50) -0.176 | tps 0.067 err 0.077 seuil 0.009 | H 0.359 | F/G/U 0.24/0.67/0.09 | 0.9 s | 59.2 min | cache 92747
+it  4700 | r -0.246 | r_det(50) -0.184 | tps 0.067 err 0.206 seuil 0.009 | H 0.480 | F/G/U 0.19/0.69/0.12 | 0.4 s | 59.7 min | cache 93115
+it  4750 | r -0.235 | r_det(50) -0.177 | tps 0.055 err 0.237 seuil 0.008 | H 0.476 | F/G/U 0.15/0.70/0.15 | 0.6 s | 60.1 min | cache 93401
+it  4800 | r -0.160 | r_det(50) -0.180 | tps 0.055 err 0.113 seuil 0.007 | H 0.455 | F/G/U 0.17/0.67/0.16 | 0.3 s | 60.6 min | cache 93729
+it  4850 | r -0.230 | r_det(50) -0.170 | tps 0.078 err 0.190 seuil 0.016 | H 0.524 | F/G/U 0.21/0.65/0.14 | 0.8 s | 61.0 min | cache 94041
+it  4900 | r -0.178 | r_det(50) -0.175 | tps 0.072 err 0.197 seuil 0.005 | H 0.471 | F/G/U 0.20/0.61/0.19 | 0.3 s | 61.4 min | cache 94341
+it  4950 | r -0.194 | r_det(50) -0.176 | tps 0.060 err 0.193 seuil 0.005 | H 0.404 | F/G/U 0.18/0.71/0.11 | 0.4 s | 61.7 min | cache 94566
+it  5000 | r -0.228 | r_det(50) -0.178 | tps 0.078 err 0.140 seuil 0.009 | H 0.487 | F/G/U 0.22/0.62/0.16 | 0.7 s | 62.1 min | cache 94825
+it  5050 | r -0.157 | r_det(50) -0.184 | tps 0.071 err 0.095 seuil 0.006 | H 0.378 | F/G/U 0.21/0.68/0.11 | 0.2 s | 62.5 min | cache 95193
+it  5100 | r -0.167 | r_det(50) -0.180 | tps 0.052 err 0.077 seuil 0.010 | H 0.362 | F/G/U 0.20/0.64/0.16 | 0.4 s | 62.9 min | cache 95494
+it  5150 | r -0.206 | r_det(50) -0.186 | tps 0.062 err 0.227 seuil 0.009 | H 0.529 | F/G/U 0.18/0.63/0.19 | 0.8 s | 63.4 min | cache 95868
+it  5200 | r -0.168 | r_det(50) -0.169 | tps 0.070 err 0.153 seuil 0.002 | H 0.348 | F/G/U 0.18/0.73/0.10 | 0.5 s | 63.8 min | cache 96161
+it  5250 | r -0.216 | r_det(50) -0.181 | tps 0.080 err 0.215 seuil 0.002 | H 0.562 | F/G/U 0.16/0.70/0.14 | 0.6 s | 64.2 min | cache 96459
+it  5300 | r -0.210 | r_det(50) -0.177 | tps 0.075 err 0.172 seuil 0.006 | H 0.479 | F/G/U 0.19/0.65/0.16 | 0.6 s | 64.6 min | cache 96721
+it  5350 | r -0.175 | r_det(50) -0.171 | tps 0.053 err 0.158 seuil 0.010 | H 0.361 | F/G/U 0.16/0.74/0.10 | 0.5 s | 64.9 min | cache 96994
+it  5400 | r -0.231 | r_det(50) -0.174 | tps 0.091 err 0.101 seuil 0.015 | H 0.312 | F/G/U 0.27/0.64/0.09 | 0.1 s | 65.2 min | cache 97180
+it  5450 | r -0.170 | r_det(50) -0.174 | tps 0.055 err 0.102 seuil 0.002 | H 0.418 | F/G/U 0.15/0.70/0.15 | 0.3 s | 65.6 min | cache 97421
+it  5500 | r -0.196 | r_det(50) -0.179 | tps 0.070 err 0.163 seuil 0.009 | H 0.373 | F/G/U 0.23/0.63/0.14 | 0.1 s | 65.9 min | cache 97631
+it  5550 | r -0.180 | r_det(50) -0.179 | tps 0.071 err 0.090 seuil 0.003 | H 0.380 | F/G/U 0.19/0.72/0.09 | 0.7 s | 66.3 min | cache 97885
+it  5600 | r -0.192 | r_det(50) -0.184 | tps 0.061 err 0.169 seuil 0.012 | H 0.322 | F/G/U 0.16/0.76/0.09 | 0.4 s | 66.7 min | cache 98109
+it  5650 | r -0.227 | r_det(50) -0.175 | tps 0.077 err 0.105 seuil 0.012 | H 0.402 | F/G/U 0.22/0.68/0.11 | 0.7 s | 67.0 min | cache 98353
+it  5700 | r -0.181 | r_det(50) -0.174 | tps 0.052 err 0.099 seuil 0.004 | H 0.309 | F/G/U 0.16/0.75/0.09 | 0.4 s | 67.4 min | cache 98579
+it  5750 | r -0.240 | r_det(50) -0.186 | tps 0.066 err 0.173 seuil 0.018 | H 0.422 | F/G/U 0.18/0.71/0.11 | 0.3 s | 67.7 min | cache 98858
+it  5800 | r -0.172 | r_det(50) -0.182 | tps 0.052 err 0.154 seuil 0.008 | H 0.398 | F/G/U 0.15/0.66/0.19 | 0.3 s | 68.1 min | cache 99103
+it  5850 | r -0.288 | r_det(50) -0.181 | tps 0.061 err 0.150 seuil 0.026 | H 0.423 | F/G/U 0.17/0.69/0.14 | 0.4 s | 68.5 min | cache 99395
+it  5900 | r -0.228 | r_det(50) -0.174 | tps 0.079 err 0.257 seuil 0.013 | H 0.402 | F/G/U 0.24/0.62/0.14 | 0.1 s | 68.8 min | cache 99665
+it  5950 | r -0.198 | r_det(50) -0.186 | tps 0.053 err 0.113 seuil 0.008 | H 0.478 | F/G/U 0.14/0.73/0.13 | 0.6 s | 69.1 min | cache 99856
+it  6000 | r -0.171 | r_det(50) -0.175 | tps 0.089 err 0.303 seuil 0.002 | H 0.438 | F/G/U 0.23/0.62/0.15 | 0.4 s | 69.5 min | cache 100159
+Terminé : {
+  "iterations": 6000,
+  "minutes": 69.81088366905848,
+  "arret": "fin",
+  "relances": 0,
+  "changements_hyperparametres": [],
+  "r_politique": -0.17487778130931889,
+  "r_aleatoire": -0.8968882964527096,
+  "signal_apprentissage": true,
+  "entropie_fin": 0.40357479453086853,
+  "n_assemblages_suivi": 50,
+  "tirages_aleatoires_par_assemblage": 16,
+  "resolutions_en_cache": 100703
+}

@@ -37,6 +37,15 @@
       "meilleur_que_G": 61,
       "moins_bon_que_G": 20,
       "egal_optimum": 49
+    },
+    "v2": {
+      "r": -0.07109442229485866,
+      "moins_tout_G": -0.01472171180924694,
+      "erreur_type": 0.004727450663770383,
+      "marge_comblee": -1.2941603579176137,
+      "meilleur_que_G": 20,
+      "moins_bon_que_G": 43,
+      "egal_optimum": 25
     }
   }
 }
