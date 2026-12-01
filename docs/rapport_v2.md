@@ -161,4 +161,55 @@ Sous la récompense de la nuit 1, la politique de l'ablation utilise F sur 4,3 %
 
 __GRAINE1__
 
-<!-- SECTION 6 -->
+## 6. Conclusions et suite
+
+**Ce qu'on peut affirmer.**
+1. L'échec relatif de la nuit 1 a deux causes, mesurées séparément.
+   - **Cause d'optimisation** : P(F) s'effondre en quelques dizaines d'itérations, avant que le réseau apprenne où F est utile. Le gradient exact reproduit cet effondrement, et la récompense de la nuit 1 y est particulièrement exposée, puisqu'elle ne rend F rentable que dans de rares assemblages chauds.
+   - **Cause de récompense** : avec Err en kelvins et β = 0,1, le peu à gagner sur tout G est concentré sur ces mêmes assemblages chauds.
+2. **La représentation n'est pas en cause** : l'imitation de l'optimum atteint 100 % sur les données vues.
+3. **Corriger seulement PPO** (entropie 0,2, avantages par assemblage, G = 16) fait passer la part comblée de 15 % à 44 % sur le même problème.
+4. **Changer seulement la récompense** (Err relatif, β = 30) donne 67 %, et les corrections de PPO n'y ajoutent rien de mesurable (63 %).
+5. **La politique v2 est la plus proche de son optimum** : elle met F sur les plaques qui en ont besoin, G ailleurs et U là où l'erreur reste faible. Elle divise l'erreur moyenne par ~1,7 par rapport à tout G, reste ~24 fois moins chère que le maillage fin, et ne manque aucun dépassement.
+
+**Ce qui reste incertain.**
+- Une ou deux graines par configuration ; 100 assemblages de test.
+- Les écarts entre les deux réglages de PPO sous la récompense v2 (63 % contre 67 %) et entre ablation et nuit 1 sous la récompense de la nuit 1 (1,3 erreur type) ne sont pas significatifs.
+- Rien n'a été testé au-delà de n = 6. La part comblée baisse de ~73 % (n = 3 ou 4) à ~53 % (n = 5 ou 6).
+
+**À décider par toi.**
+1. **La récompense.** Err relatif avec β = 30 représente un compromis où une erreur moyenne de 1 % de l'échauffement coûte 0,3, soit 30 % du coût du maillage fin. C'est une décision de modélisation, pas seulement un réglage. β = 10 ou 50 donnent d'autres compromis : sur les tables d'entraînement, F forme 8,5 % ou 22,5 % des niveaux optimaux, et la marge relative vaut 0,28 ou 0,49 (section 2). Il faut aussi valider le passage à une erreur relative, qui touche à F2.
+2. **Garder ou non les corrections de PPO.** Elles sont inutiles avec la récompense v2 d'après ces mesures, mais elles protègent contre l'effondrement si la récompense change encore. Je conseillerais de garder au moins l'entropie de 0,2.
+
+**Pistes pour aller plus loin**, de la plus simple à la plus coûteuse :
+1. Répéter chaque configuration sur 3 à 5 graines, et agrandir le jeu de test, pour resserrer les erreurs types.
+2. Tester la généralisation à n = 7 ou 8 : pas d'optimum exhaustif, mais la comparaison avec tout G et tout F reste possible.
+3. Démarrer PPO à partir d'une politique imitée de l'optimum. Avec 200 tables, l'imitation donne déjà 54 % sur des assemblages non vus ; il faudrait les tables de plus d'assemblages d'entraînement (~8 tables par minute avec 8 processus).
+4. Cause 3 : le niveau G est si bon et si bon marché que le temps ne départage presque pas G et U. Un niveau G plus grossier, ou un exposant de Tps mesuré (1,21) plutôt que 3/2, rendrait le compromis temps–précision plus riche. Il faudrait recalculer les tables de test.
+5. Les bases du pilote (estimateur, regroupement, planificateur) restent à faire.
+
+## 7. Fichiers
+
+- Configurations :
+  - `config/v2.json` (v2) ;
+  - `config/v2_ablation.json` (récompense de la nuit 1 + PPO corrigé) ;
+  - `config/v2_ppo_nuit1.json` (récompense v2 + PPO de la nuit 1) ;
+  - `config/v2_graine1.json` (v2, graine 1).
+  - Chacune s'utilise avec `NUIT_CONFIG=<fichier> uv run python src/train.py` puis `src/evaluate.py`.
+- Code :
+  - `src/env.py` : Err relatif, configuration par `NUIT_CONFIG` ;
+  - `src/ppo.py` : normalisation par assemblage ;
+  - `src/train.py` : dossiers de sortie, graine, entrées tout U en option ;
+  - `src/evaluate.py` : erreur relative, politiques supplémentaires, deux courbes erreur–coût ;
+  - `src/graph.py` : entrées tout U, écartées.
+- Scripts d'analyse :
+  - `scripts/tables_entrainement.py` (tables exhaustives d'entraînement) ;
+  - `scripts/analyse_v2.py` (variantes de récompense) ;
+  - `scripts/gradient_exact.py` (diagnostic par gradient exact et imitation) ;
+  - `scripts/ecarts_apparies.py` (écarts appariés et erreurs types).
+- Résultats :
+  - `results/v2/` (v2 ; un sous-dossier par autre entraînement) ;
+  - `results/v2/gradient_exact/` (tous les diagnostics, avec leurs journaux) ;
+  - `results/v2/analyse_recompense_train.json`.
+- Figures : `figures/v2/` (un sous-dossier par autre entraînement).
+- Tests : `tests/test_v2.py` (Err relatif, normalisation par assemblage, configuration, entrées tout U). La suite complète passe : `uv run pytest -q` → 51 passed (les 47 de la nuit 1 et les 4 de la v2).
