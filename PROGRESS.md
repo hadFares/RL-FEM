@@ -47,5 +47,10 @@ Une entrée par tâche terminée, bloquée ou modifiée.
 ## T5 : Graphe (A, X) et politique GNN (01:17)
 - Fait : `src/graph.py` : `build_graph(assembly) -> (A, X)`, A = longueurs de contact [mm], X = 19 caractéristiques brutes (14 propres à la plaque, 5 globales copiées dans chaque ligne, liste `FEATURES`). `src/policy.py` : `GNNPolicy` / `make_policy(in_dim, K)`, couche de F5, msg_k et rho = MLP à une couche cachée ReLU, upd_k = MLP suivi de tanh, taille cachée 64, dernière couche de rho initialisée petite (loi presque uniforme au départ). Standardisation de X et échelle de A en tampons du module (`set_normalization`), donc la politique prend les (A, X) bruts. Tests propres : `tests/test_graph.py`.
 - Preuve : `uv run pytest -q tests/acceptance/test_graph_policy.py` → `5 passed in 2.74s` ; `tests/test_graph.py` → `2 passed`.
-- Choix (NV09, NV15, NV17), détaillés au rapport : longueurs géométriques en cm ; q entré sous la forme log(1 + q) (q = 0 hors de la source) ; rapport de danger entré en log ; tanh en sortie de upd_k pour borner Z (sinon, avec A brut en mm, les scores explosent et le softmax donne des probabilités nulles).
+- Choix (NV09, NV15, NV17), détaillés au rapport : longueurs géométriques en cm ; q entré sous la forme log(1 + q) (q = 0 hors de la source) ; rapport de danger entré en log ; tanh en sortie de upd_k pour borner Z, par précaution (A non normalisé est une somme sur les voisins). Vérifié après coup : il n'est pas nécessaire aux tests, car sans tanh, avec la petite initialisation de rho, min P = 0,14 sur 4 graphes × 5 initialisations (aucune probabilité nulle).
 - Écarts au plan : aucun.
+
+## T6 : PPO pour un bandit contextuel (01:23)
+- Fait : `src/ppo.py` : `joint_logprob` (loi produit), `joint_logprob_from_log` (même chose depuis log P, pour l'entraînement), `advantages` (leave-one-out sur G tirages puis moyenne 0 / écart-type 1 sur le lot, eps = 1e-8), `ppo_loss` (objectif écrêté, moyenne, à minimiser).
+- Preuve : `uv run pytest -q tests/acceptance/test_ppo.py` → `5 passed, 1 warning in 30.95s` (bandit synthétique appris à ≥ 80 %).
+- Écarts au plan (ND08) : `tests/acceptance/test_ppo.py` n'importe pas `_commun`, donc lancé seul (sa commande verif) il ne trouvait pas `policy` (`ModuleNotFoundError`). Correction sans toucher au test : `[tool.pytest.ini_options] pythonpath = ["src"]` dans `pyproject.toml`.
