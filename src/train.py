@@ -266,10 +266,10 @@ def main():
                  "changements": list(cfg.get("changements_hyperparametres", [])),
                  "lr": p["lr"], "entropie": p["entropie"], "termine": False}
 
-    policy = new_policy(cfg, data, seed=state["relances"])
+    policy = new_policy(cfg, data, seed=cfg.get("graine", 0) + state["relances"])
     opt = torch.optim.Adam(policy.parameters(), lr=p["lr"])
-    gen = torch.Generator().manual_seed(1000 + state["relances"])
-    rng = np.random.default_rng(2000 + state["relances"])
+    gen = torch.Generator().manual_seed(1000 + 100 * cfg.get("graine", 0) + state["relances"])
+    rng = np.random.default_rng(2000 + 100 * cfg.get("graine", 0) + state["relances"])
     if args.relance:
         if state["relances"] >= 2:
             raise SystemExit("Au plus deux relances (§4.4).")
@@ -279,10 +279,10 @@ def main():
         p["lr"], p["entropie"] = args.lr or p["lr"], args.entropie or p["entropie"]
         state.update(iteration=0, lr=p["lr"], entropie=p["entropie"], termine=False)
         state["changements"].append(change)
-        policy = new_policy(cfg, data, seed=state["relances"])
+        policy = new_policy(cfg, data, seed=cfg.get("graine", 0) + state["relances"])
         opt = torch.optim.Adam(policy.parameters(), lr=p["lr"])
-        gen = torch.Generator().manual_seed(1000 + state["relances"])
-        rng = np.random.default_rng(2000 + state["relances"])
+        gen = torch.Generator().manual_seed(1000 + 100 * cfg.get("graine", 0) + state["relances"])
+        rng = np.random.default_rng(2000 + 100 * cfg.get("graine", 0) + state["relances"])
     elif args.resume:
         policy.load_state_dict(state["policy"])
         opt.load_state_dict(state["opt"])
