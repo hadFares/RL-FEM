@@ -35,3 +35,11 @@ Une entrée par tâche terminée, bloquée ou modifiée.
 - Preuve : `uv run pytest -q tests/acceptance/test_env.py` → `12 passed in 6.18s` ; `tests/test_env.py` → `4 passed`.
 - Écarts au plan (ND06) : le cache de T_f est indexé par l'assemblage entier (`repr` : graine, plaques, h, T_inf, T_crit) et non par la graine seule, car une même graine donne des assemblages différents selon `n_range` (test `test_cache_distingue_les_assemblages`). Cache borné à 32 assemblages par processus.
 - Écart (ND07) : pour l'action tout fin, `components` renvoie directement Tps = 1, Err = 0, Seuil = 0 (c'est la référence par définition) au lieu de remailler.
+
+## T4 : Recherche exhaustive et calibration de beta (01:12)
+- Fait : `src/exhaustive.py` (`optimum`, `evaluate_all` sur les 3^n actions) ; `src/calibration.py` → `results/calibration.json` ; `src/parallel.py` (pool « spawn », un fil BLAS).
+- Calibration (30 assemblages, graines [500000, 500030), n ∈ [3, 4], 48 s avec 5 processus) : **non dégénérée dès beta = 0,1** (tout F optimal : 0 %, tout U : 0 %), donc un seul essai et beta_final = 0,1 (config inchangée). Tout G est optimal dans 9/30 assemblages (30 %), cas non visé par la règle du §3.3.
+- Répartition des niveaux dans les actions optimales : F 5,7 %, G 64,2 %, U 30,2 %. Écart moyen à l'optimum : tout G 0,044, tout U 0,543, tout F 0,938. r optimal : médiane −0,027 (de −0,375 à −0,005).
+- Échelle de Err (action tout U) : min 0,033 K, médiane 1,41 K, max 49,7 K ; tout G : 0,004 / 0,16 / 12,9 K. Échauffement ΔT_f : 1,6 / 26 / 679 K. Corrélation entre log Err(tout U) et log ΔT_f : 0,91, ce qui confirme la limite connue (beta pèse plus sur les assemblages chauds) ; non corrigée, comme demandé.
+- Preuve : `uv run pytest -q tests/acceptance/test_exhaustif.py` → `2 passed` ; `test_resultats.py -k calibration` → `1 passed, 3 deselected`.
+- Écarts au plan : aucun.
