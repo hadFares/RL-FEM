@@ -12,6 +12,10 @@ Options :
                                résolution tout U (température de chaque plaque, voir graph.py)
   --norm groupe|brut           r standardisée par assemblage (même poids pour chaque assemblage)
                                ou brute
+  --objectif esperance|imitation   espérance exacte de r, ou imitation supervisée de l'action
+                               optimale (entropie croisée plaque par plaque : le réseau peut-il
+                               représenter l'optimum ?)
+  --entropie c                 bonus d'entropie de la loi jointe (comme dans train.py)
 Validation : les 40 dernières tables (assemblages d'entraînement non vus) ; test : tables de test.
 
 Lancer avec : uv run python scripts/gradient_exact.py --err relatif --beta 30 --entrees plus_U
@@ -64,11 +68,21 @@ def prepare(tables, cfg, beta, err_mode, entrees):
 
 def expected_reward(policy, d, norm):
     logP = policy.log_probs(d["A"], d["X"])                          # (3, n)
-    logpi = logP.gather(0, d["acts"].T).sum(0)                       # (3^n,)
+    logpi = logP.gather(0, d["acts"]).sum(1)                         # (3^n,)
     r = d["r"]
     if norm == "groupe":
         r = (r - r.mean()) / (r.std() + 1e-8)
     return torch.exp(logpi) @ r
+
+
+def objective(policy, d, args):
+    """Quantité à maximiser pour un assemblage."""
+    logP = policy.log_probs(d["A"], d["X"])
+    ent = -(logP.exp() * logP).sum()
+    if args.objectif == "imitation":
+        best = d["acts"][int(d["r"].argmax())]
+        return logP.gather(0, best[None, :]).sum() + args.entropie * ent
+    return expected_reward(policy, d, args.norm) + args.entropie * ent
 
 
 def evaluate(policy, data):
@@ -93,6 +107,8 @@ def main():
     ap.add_argument("--beta", type=float, default=0.1)
     ap.add_argument("--entrees", default="base", choices=["base", "plus_U"])
     ap.add_argument("--norm", default="groupe", choices=["groupe", "brut"])
+    ap.add_argument("--objectif", default="esperance", choices=["esperance", "imitation"])
+    ap.add_argument("--entropie", type=float, default=0.0)
     ap.add_argument("--epochs", type=int, default=300)
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--graine", type=int, default=0)
@@ -117,7 +133,7 @@ def main():
     history = []
     for epoch in range(1, args.epochs + 1):
         for idx in torch.randperm(len(fit), generator=gen).split(16):
-            loss = -torch.stack([expected_reward(policy, fit[i], args.norm) for i in idx]).mean()
+            loss = -torch.stack([objective(policy, fit[i], args) for i in idx]).mean()
             opt.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(policy.parameters(), 0.5)
@@ -133,7 +149,7 @@ def main():
     print("test :", json.dumps(res["test"]))
     out = ROOT / "results" / "v2" / "gradient_exact"
     out.mkdir(parents=True, exist_ok=True)
-    name = f"{args.err}_b{args.beta:g}_{args.entrees}_{args.norm}_s{args.graine}"
+    name = f"{args.objectif}_{args.err}_b{args.beta:g}_{args.entrees}_{args.norm}_H{args.entropie:g}_s{args.graine}"
     (out / f"{name}.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
 
 

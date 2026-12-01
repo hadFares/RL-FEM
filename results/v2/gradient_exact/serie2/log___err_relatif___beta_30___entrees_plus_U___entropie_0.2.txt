@@ -1,0 +1,7 @@
+epoch   50 | fit marge comblée +0.00 | val +0.00 (r -0.2590, G -0.2590, opt -0.1366)
+epoch  100 | fit marge comblée +0.44 | val +0.39 (r -0.2110, G -0.2590, opt -0.1366)
+epoch  150 | fit marge comblée +0.85 | val +0.51 (r -0.1963, G -0.2590, opt -0.1366)
+epoch  200 | fit marge comblée +0.87 | val +0.56 (r -0.1904, G -0.2590, opt -0.1366)
+epoch  250 | fit marge comblée +0.90 | val +0.55 (r -0.1913, G -0.2590, opt -0.1366)
+epoch  300 | fit marge comblée +0.91 | val +0.45 (r -0.2039, G -0.2590, opt -0.1366)
+test : {"r_argmax": -0.17935830354690552, "r_optimum": -0.15128079056739807, "r_tout_G": -0.19981049001216888, "argmax_egal_optimum": 0.37, "part_marge_comblee": 0.42143648862838745}
