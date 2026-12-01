@@ -15,7 +15,10 @@ par pièce avec un arbre k-d : probes compare tous les points à tous les triang
 ce qui demande plus d'un gigaoctet dès 4 plaques en maillage fin).
 """
 
+import hashlib
 import json
+import logging
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,6 +32,9 @@ from heat import assemble_heat
 from mesh import FINE, build_mesh
 
 CONFIG = Path(__file__).resolve().parents[1] / "config" / "nuit.json"
+
+# heat.to_skfem passe des tableaux non contigus : scikit-fem le signale à chaque résolution
+logging.getLogger("skfem").setLevel(logging.ERROR)
 
 
 def load_config() -> dict:
@@ -79,6 +85,24 @@ def fine_reference(assembly: Assembly) -> Solution:
             _FINE_CACHE.pop(next(iter(_FINE_CACHE)))
         _FINE_CACHE[key] = solve_levels(assembly, [FINE] * len(assembly.plates))
     return _FINE_CACHE[key]
+
+
+def fine_reference_disk(assembly: Assembly, cache_dir) -> Solution:
+    """T_f lu sur disque s'il a déjà été calculé (par n'importe quel processus), sinon calculé
+    et écrit. Seuls les nœuds, T et les nœuds de chaque pièce sont gardés (pas les triangles)."""
+    path = Path(cache_dir) / f"fine_{hashlib.sha1(_key(assembly).encode()).hexdigest()[:20]}.npz"
+    if path.exists():
+        with np.load(path) as d:
+            pieces = np.split(d["piece_nodes"], np.cumsum(d["sizes"])[:-1])
+            return Solution(d["nodes"], None, None, d["T"], pieces)
+    sol = fine_reference(assembly)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    with open(tmp, "wb") as f:
+        np.savez(f, nodes=sol.nodes, T=sol.T, sizes=np.array([len(p) for p in sol.piece_nodes]),
+                 piece_nodes=np.concatenate(sol.piece_nodes).astype(np.int32))
+    os.replace(tmp, path)
+    return sol
 
 
 # Interpolation P1 aux nœuds fins
@@ -159,6 +183,19 @@ def combine(tps: float, err: float, seuil: float, cfg: dict | None = None) -> fl
     """r = -(alpha Tps + beta Err + gamma Seuil)."""
     c = (cfg or load_config())["recompense"]
     return -(c["alpha"] * tps + c["beta"] * err + c["gamma"] * seuil)
+
+
+def components_task(args) -> list[tuple]:
+    """Pour un pool : args = (assembly, actions, cache_dir) -> [(tps, err, seuil, Mg), ...],
+    une seule référence fine pour toutes les actions de l'assemblage."""
+    assembly, actions, cache_dir = args
+    cfg = load_config()
+    ref = fine_reference_disk(assembly, cache_dir) if cache_dir else fine_reference(assembly)
+    out = []
+    for a in actions:
+        d = components(assembly, a, ref=ref, cfg=cfg)
+        out.append((d["tps"], d["err"], d["seuil"], tuple(float(m) for m in d["Mg"])))
+    return out
 
 
 def reward(assembly: Assembly, levels) -> tuple[float, float, float, float]:
