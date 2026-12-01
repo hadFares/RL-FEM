@@ -32,7 +32,7 @@
       ],
       "verif": "uv run pytest -q tests/acceptance/test_resultats.py -k bench",
       "bloquable": true,
-      "passes": false,
+      "passes": true,
       "raison": ""
     },
     {
