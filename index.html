@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RL-FEM · Quel maillage pour chaque pièce ?</title>
+<style>
+  :root { --ink:#1d2330; --mute:#5b6475; --line:#d9dde5; --bg:#fbfbfc; --acc:#c2410c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:1040px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:30px; line-height:1.2; margin:0 0 8px; }
+  h2 { font-size:20px; margin:48px 0 10px; }
+  .sub { color:var(--mute); margin:0 0 24px; }
+  p, ul { max-width:72ch; }
+  .todo { background:#fff7ed; border-left:3px solid var(--acc); padding:6px 10px; color:#7c2d12; font-size:14px; max-width:72ch; }
+  .fig { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px; margin:18px 0; }
+  .placeholder { border:2px dashed #f0b48f; background:#fffaf6; border-radius:8px; min-height:480px;
+                 display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+                 color:#9a3412; padding:24px; margin:18px 0; }
+  .placeholder p { margin:4px 0; }
+  .controls { display:flex; gap:16px; flex-wrap:wrap; align-items:center; font-size:14px; margin-bottom:10px; }
+  select, button { font:inherit; padding:3px 8px; }
+  input[type=range] { width:220px; vertical-align:middle; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:18px; }
+  @media (max-width:820px){ .grid{ grid-template-columns:1fr; } }
+  .panel-title { font-size:13px; color:var(--mute); margin:0 0 4px; }
+  svg text { font-size:11px; fill:var(--mute); }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--mute); }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:-1px; }
+  .info { font-size:14px; margin-top:8px; min-height:3em; }
+  canvas { width:100%; height:auto; display:block; border-radius:4px; }
+  table { border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; }
+  td, th { padding:4px 12px; border-bottom:1px solid var(--line); text-align:left; }
+  td.num, th.num { text-align:right; }
+  nav { font-size:14px; color:var(--mute); margin-bottom:8px; }
+  nav a { color:var(--mute); margin-right:12px; }
+  footer { color:var(--mute); font-size:13px; margin-top:50px; }
+</style>
+</head>
+<body>
+<main>
+  <nav><a href="#probleme">Problème</a><a href="#env">Environnement</a><a href="#bases">Bases de comparaison</a>
+       <a href="#rl">Politique apprise</a><a href="#verif">Vérifications</a></nav>
+  <h1>Quel maillage pour chaque pièce ?</h1>
+  <p class="sub">IFT 6162 · Automne 2026 · Farès Haddar, Sofiane Moumni, Karamba Touré</p>
+
+  <!-- 1. PROBLÈME ------------------------------------------------------- -->
+  <h2 id="probleme">Le problème</h2>
+  <p>Avant de simuler un assemblage thermique, un ingénieur choisit pour chaque pièce un niveau
+  de détail : maillage fin, maillage grossier, ou un seul nœud (température uniforme). Ce choix d'idéalisation
+  se fait encore surtout à la main. On cherche une politique qui le fait automatiquement, avec le solveur
+  éléments finis comme vérificateur : un bon choix donne la température maximale de chaque pièce
+  presque aussi bien que le maillage fin, pour une fraction du coût.</p>
+  <p class="todo">À compléter : formulation (état observé, action, récompense, horizon) et résultat principal en une phrase.</p>
+
+  <!-- ANIMATION DU GÉNÉRATEUR ---------------------------------------- -->
+  <div class="fig" id="anim">
+    <div class="controls">
+      <button id="animPlay">⏸ Pause</button>
+      <button id="animNext">Assemblage suivant ↻</button>
+      <span id="animStage" style="color:var(--mute)"></span>
+    </div>
+    <div class="grid" style="grid-template-columns: 1.2fr 0.8fr; align-items:start">
+      <canvas id="animCv" width="900" height="900"></canvas>
+      <div style="font-size:14px">
+        <p class="panel-title">Ce que fait le générateur (vraies étapes de <code>generate_assembly</code>)</p>
+        <ol id="animSteps" style="padding-left:18px; margin:6px 0">
+          <li>Une première plaque est posée au hasard.</li>
+          <li>Chaque nouvelle plaque est collée contre une plaque déjà posée (en pointillés).
+              Elle est refusée (rouge) si elle sort du carré, chevauche une autre plaque ou touche par moins de 5 mm.</li>
+          <li>Chaque plaque reçoit un matériau : isolant, conducteur moyen ou très bon conducteur.</li>
+          <li>Une plaque devient la source de chaleur ⚡ (jamais un isolant).</li>
+          <li>Le solveur calcule le champ de température (maillage fin).</li>
+        </ol>
+        <p id="animCount" style="font-variant-numeric:tabular-nums"></p>
+        <div class="legend">
+          <span><span class="dot" style="background:#e7c9a9"></span>isolant</span>
+          <span><span class="dot" style="background:#9fb7c9"></span>conducteur moyen</span>
+          <span><span class="dot" style="background:#e3a857"></span>très bon conducteur</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. ENVIRONNEMENT --------------------------------------------------- -->
+  <h2 id="env">L'environnement : générateur et solveur</h2>
+  <p>Le générateur tire des assemblages de 8 à 12 plaques (matériaux, épaisseurs, une source de chaleur,
+  convection). Le solveur résout la conduction stationnaire avec des éléments finis P1, pour n'importe quel choix
+  de niveaux. Choisissez un assemblage et un choix de maillage pour voir le maillage, la température et l'erreur
+  pièce par pièce.</p>
+
+  <div class="fig">
+    <div class="controls">
+      <label>Assemblage <select id="selA"></select></label>
+      <label>Choix de maillage <select id="selP"></select></label>
+    </div>
+    <div class="grid">
+      <div>
+        <p class="panel-title">Maillage et température (°C) · contour = niveau choisi · ⚡ = source</p>
+        <canvas id="field" width="900" height="900"></canvas>
+        <div class="legend" style="margin-top:6px">
+          <span><span class="dot" style="background:#1d4ed8"></span>fin</span>
+          <span><span class="dot" style="background:#0d9488"></span>grossier</span>
+          <span><span class="dot" style="background:#a16207"></span>un nœud</span>
+          <span id="cbar"></span>
+        </div>
+      </div>
+      <div>
+        <p class="panel-title">T max par pièce : référence tout fin (gris) et choix sélectionné (couleur) · tirets = T<sub>crit</sub></p>
+        <svg id="bars" viewBox="0 0 480 300" width="100%"></svg>
+        <div class="info" id="infoField"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. BASES DE COMPARAISON -------------------------------------------- -->
+  <h2 id="bases">Bases de comparaison</h2>
+  <p>On compare plusieurs façons de choisir les niveaux, sur <span id="nBench"></span> assemblages tirés au hasard.
+  Le coût est le nombre d'inconnues du système résolu ; l'erreur est le plus grand écart sur la température maximale
+  d'une pièce, rapporté à l'échauffement de l'assemblage.</p>
+
+  <div class="fig">
+    <div class="controls">
+      <label>Poids du coût λ : <input type="range" id="lam" min="0" max="100" value="30"> <b id="lamVal"></b></label>
+      <span style="color:var(--mute)">score = erreur + λ × (inconnues / inconnues du maillage fin) — plus bas = mieux</span>
+    </div>
+    <div class="grid">
+      <div>
+        <p class="panel-title">Erreur contre coût · petit point = un assemblage · grand point = moyenne</p>
+        <svg id="scatter" viewBox="0 0 480 330" width="100%"></svg>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div>
+        <p class="panel-title">Score moyen selon λ (le meilleur choix est entouré)</p>
+        <svg id="score" viewBox="0 0 480 330" width="100%"></svg>
+      </div>
+    </div>
+    <table id="tab" style="margin-top:12px"></table>
+  </div>
+  <p class="todo">À commenter : la règle heuristique (source et voisines fines, bons conducteurs en un nœud)
+  coûte 5 fois plus que « tout grossier » et fait une erreur plus grande. Une règle écrite à la main ne suffit pas :
+  c'est ce qui motive l'apprentissage.</p>
+
+  <!-- 4. POLITIQUE APPRISE ------------------------------------------------ -->
+  <h2 id="rl">La politique apprise</h2>
+  <p class="todo">À compléter : algorithme (PPO, DQN, imitation d'un planificateur…), observation par pièce,
+  entraînement, évaluation sur assemblages non vus.</p>
+  <div class="placeholder">
+    <p><b>Figure interactive du résultat RL</b></p>
+    <p>Idée : le visiteur règle λ, la politique entraînée pour ce λ choisit les niveaux,</p>
+    <p>et on voit sa place dans le nuage erreur/coût à côté de la règle et de « tout grossier ».</p>
+  </div>
+
+  <!-- 5. VÉRIFICATIONS ----------------------------------------------------- -->
+  <h2 id="verif">Comment on vérifie les chiffres</h2>
+  <table>
+    <tr><th>Vérification</th><th>Où</th></tr>
+    <tr><td>Plaque très conductrice : T uniforme égale au bilan global</td><td><code>tests/test_heat.py</code></td></tr>
+    <tr><td>Bilan d'énergie : puissance injectée = pertes faces + tranche</td><td><code>heat_balance</code></td></tr>
+    <tr><td>Interfaces conformes : les plaques en contact partagent leurs nœuds</td><td><code>check_contacts</code></td></tr>
+  </table>
+  <p class="todo">À compléter : convergence en maillage de la référence, cas limite reproduit, évaluation sur assemblages non vus.</p>
+
+  <footer>Code : <a href="https://github.com/hadFares/RL-FEM">github.com/hadFares/RL-FEM</a> ·
+  Toutes les données des figures sont produites par <code>scripts/export_site_data.py</code>.</footer>
+</main>
+
+<script>
+const LEVEL_COLOR = ["#1d4ed8", "#0d9488", "#a16207"];
+const LEVEL_NAME = ["fin", "grossier", "un nœud"];
+const POLICY_COLOR = { "tout fin":"#111827", "tout grossier":"#0d9488", "tout un nœud":"#a16207",
+                       "aléatoire":"#9ca3af", "heuristique":"#6366f1" };
+const colorOf = p => POLICY_COLOR[p] || (p.startsWith("RL") ? "#c2410c" : "#db2777");
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function heat(t) {
+  const s = [[49,54,149],[69,117,180],[116,173,209],[171,217,233],[254,224,144],[253,174,97],[244,109,67],[215,48,39],[165,0,38]];
+  t = Math.max(0, Math.min(1, t)) * (s.length - 1);
+  const i = Math.min(Math.floor(t), s.length - 2), f = t - i;
+  return `rgb(${s[i].map((v, k) => Math.round(v + f * (s[i + 1][k] - v)))})`;
+}
+
+/* ---------- Figure 1 : explorer un assemblage ---------- */
+let F = null;
+async function initExplorer() {
+  const index = await (await fetch("data/fields_index.json")).json();
+  const selA = document.getElementById("selA"), selP = document.getElementById("selP");
+  for (const a of index) selA.add(new Option(`graine ${a.seed} · ${a.n_plates} plaques`, a.file));
+  selA.onchange = async () => {
+    F = await (await fetch("data/" + selA.value)).json();
+    const keep = selP.value;
+    selP.innerHTML = "";
+    for (const r of F.runs) selP.add(new Option(r.policy, r.policy));
+    selP.value = F.runs.some(r => r.policy === keep) ? keep : "heuristique";
+    showRun();
+  };
+  selP.onchange = showRun;
+  selA.onchange();
+}
+function showRun() {
+  const r = F.runs.find(r => r.policy === document.getElementById("selP").value);
+  drawField(r); drawBars(r);
+  document.getElementById("infoField").innerHTML =
+    `<b>${r.policy}</b> : ${r.dof} inconnues · erreur ${(100 * r.err).toFixed(2)} % · ` +
+    `${r.wrong} pièce(s) mal classée(s) vis-à-vis de T<sub>crit</sub> = ${F.T_crit.toFixed(1)} °C<br>` +
+    `<span style="color:var(--mute)">h = ${F.h} W/(m²·K), T<sub>air</sub> = ${F.T_inf} °C, échauffement max ${F.dT} °C</span>`;
+}
+function drawField(r) {
+  const cv = document.getElementById("field"), ctx = cv.getContext("2d");
+  const N = cv.width, pad = 16, sc = (N - 2 * pad) / 100;
+  const px = x => pad + x * sc, py = y => N - pad - y * sc;
+  ctx.clearRect(0, 0, N, N);
+  const { xy, tri, T } = r.mesh;
+  const ref = F.runs[0], lo = F.T_inf, hi = Math.max(...ref.tmax);
+  ctx.lineWidth = 0.6;
+  for (let k = 0; k < tri.length; k += 3) {
+    const a = tri[k], b = tri[k + 1], c = tri[k + 2];
+    ctx.beginPath();
+    ctx.moveTo(px(xy[2 * a]), py(xy[2 * a + 1]));
+    ctx.lineTo(px(xy[2 * b]), py(xy[2 * b + 1]));
+    ctx.lineTo(px(xy[2 * c]), py(xy[2 * c + 1]));
+    ctx.closePath();
+    ctx.fillStyle = heat(((T[a] + T[b] + T[c]) / 3 - lo) / (hi - lo));
+    ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.stroke();
+  }
+  F.plates.forEach((p, i) => {
+    ctx.lineWidth = 5; ctx.strokeStyle = LEVEL_COLOR[r.levels[i]];
+    ctx.strokeRect(px(p.x), py(p.y + p.h), p.w * sc, p.h * sc);
+    ctx.fillStyle = "#111"; ctx.font = "bold 22px system-ui";
+    ctx.fillText(i + (p.q > 0 ? " ⚡" : ""), px(p.x) + 6, py(p.y + p.h) + 24);
+  });
+  document.getElementById("cbar").innerHTML =
+    `<span style="display:inline-block;width:90px;height:10px;vertical-align:-1px;background:linear-gradient(90deg,${heat(0)},${heat(.5)},${heat(1)})"></span> ${lo.toFixed(0)} → ${hi.toFixed(0)} °C`;
+}
+function drawBars(r) {
+  const svg = document.getElementById("bars"); svg.innerHTML = "";
+  const W = 480, H = 300, m = { l: 34, r: 6, t: 8, b: 40 };
+  const ref = F.runs[0], n = F.plates.length, lo = F.T_inf;
+  const hi = Math.max(F.T_crit, ...ref.tmax, ...r.tmax) * 1.04;
+  const Y = v => H - m.b - (v - lo) / (hi - lo) * (H - m.t - m.b);
+  const bw = (W - m.l - m.r) / n;
+  for (const v of [lo, (lo + hi) / 2, hi]) {
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: "#eef0f4" }, svg);
+    el("text", { x: m.l - 4, y: Y(v) + 4, "text-anchor": "end" }, svg, v.toFixed(0));
+  }
+  for (let i = 0; i < n; i++) {
+    const x = m.l + i * bw;
+    el("rect", { x: x + bw * .12, width: bw * .36, y: Y(ref.tmax[i]), height: Y(lo) - Y(ref.tmax[i]), fill: "#cbd5e1" }, svg);
+    el("rect", { x: x + bw * .52, width: bw * .36, y: Y(r.tmax[i]), height: Y(lo) - Y(r.tmax[i]), fill: LEVEL_COLOR[r.levels[i]] }, svg);
+    el("text", { x: x + bw / 2, y: H - m.b + 14, "text-anchor": "middle" }, svg, i + (F.plates[i].q > 0 ? "⚡" : ""));
+    el("text", { x: x + bw / 2, y: H - m.b + 28, "text-anchor": "middle", style: "font-size:9px" }, svg,
+       ["F", "G", "1"][r.levels[i]]);
+  }
+  el("line", { x1: m.l, x2: W - m.r, y1: Y(F.T_crit), y2: Y(F.T_crit), stroke: "#c2410c", "stroke-dasharray": "5 4", "stroke-width": 1.5 }, svg);
+}
+
+/* ---------- Figure 2 : bases de comparaison ---------- */
+let B = null;
+async function initBench() {
+  B = await (await fetch("data/benchmark.json")).json();
+  document.getElementById("nBench").textContent = B.assemblies.length;
+  // coût normalisé par assemblage : inconnues / inconnues du tout fin
+  for (const a of B.assemblies) { const ref = a.runs[0].dof; for (const r of a.runs) r.cost = r.dof / ref; }
+  B.mean = B.policies.map(p => {
+    const rs = B.assemblies.map(a => a.runs.find(r => r.policy === p));
+    const avg = f => rs.reduce((s, r) => s + f(r), 0) / rs.length;
+    return { policy: p, dof: avg(r => r.dof), err: avg(r => r.err), cost: avg(r => r.cost), wrong: avg(r => r.wrong) };
+  });
+  document.getElementById("legend").innerHTML = B.policies.map(p =>
+    `<span><span class="dot" style="background:${colorOf(p)}"></span>${p}</span>`).join("");
+  document.getElementById("tab").innerHTML =
+    `<tr><th>Choix</th><th class="num">Inconnues</th><th class="num">Erreur moyenne</th><th class="num">Pièces mal classées / assemblage</th></tr>` +
+    B.mean.map(m => `<tr><td><span class="dot" style="background:${colorOf(m.policy)}"></span>${m.policy}</td>` +
+      `<td class="num">${Math.round(m.dof)}</td><td class="num">${(100 * m.err).toFixed(2)} %</td><td class="num">${m.wrong.toFixed(2)}</td></tr>`).join("");
+  drawScatter();
+  const lam = document.getElementById("lam");
+  lam.oninput = drawScore; drawScore();
+}
+const lamValue = () => +document.getElementById("lam").value / 100;  // λ entre 0 et 1
+
+function drawScatter() {
+  const svg = document.getElementById("scatter"); svg.innerHTML = "";
+  const W = 480, H = 330, m = { l: 46, r: 10, t: 10, b: 36 };
+  const yFloor = 0.01;                     // erreurs < 0.01 % affichées sur la ligne du bas
+  const X = v => m.l + (Math.log10(v) + 0.15) / 4.4 * (W - m.l - m.r);        // 1 à 10⁴ inconnues
+  const Y = v => H - m.b - (Math.log10(Math.max(v, yFloor)) + 2) / 4 * (H - m.t - m.b);  // 0.01 % à 100 %
+  for (const v of [1, 10, 100, 1000, 10000]) {
+    el("line", { x1: X(v), x2: X(v), y1: m.t, y2: H - m.b, stroke: "#eef0f4" }, svg);
+    el("text", { x: X(v), y: H - m.b + 14, "text-anchor": "middle" }, svg, v);
+  }
+  for (const v of [0.01, 0.1, 1, 10, 100]) {
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: "#eef0f4" }, svg);
+    el("text", { x: m.l - 5, y: Y(v) + 4, "text-anchor": "end" }, svg, v === 0.01 ? "≤0.01" : v);
+  }
+  el("text", { x: (W + m.l) / 2, y: H - 4, "text-anchor": "middle" }, svg, "inconnues (log)");
+  el("text", { x: 12, y: (H - m.b) / 2, transform: `rotate(-90 12 ${(H - m.b) / 2})`, "text-anchor": "middle" }, svg, "erreur sur T max (%, log)");
+  for (const a of B.assemblies) for (const r of a.runs) {
+    const c = el("circle", { cx: X(r.dof), cy: Y(100 * r.err), r: 3, fill: colorOf(r.policy), "fill-opacity": .45 }, svg);
+    el("title", {}, c, `graine ${a.seed} · ${r.policy} · ${r.dof} inconnues · ${(100 * r.err).toFixed(2)} %`);
+  }
+  for (const mm of B.mean) {
+    const c = el("circle", { cx: X(mm.dof), cy: Y(100 * mm.err), r: 8, fill: colorOf(mm.policy), stroke: "#fff", "stroke-width": 2 }, svg);
+    el("title", {}, c, `${mm.policy} (moyenne) · ${Math.round(mm.dof)} inconnues · ${(100 * mm.err).toFixed(2)} %`);
+  }
+}
+
+function drawScore() {
+  const lam = lamValue();
+  document.getElementById("lamVal").textContent = lam.toFixed(2);
+  const svg = document.getElementById("score"); svg.innerHTML = "";
+  const W = 480, H = 330, m = { l: 110, r: 50, t: 10, b: 30 };
+  const rows = B.mean.map(mm => ({ ...mm, score: mm.err + lam * mm.cost }));
+  const best = rows.reduce((a, b) => (b.score < a.score ? b : a));
+  const xmax = Math.max(...rows.map(r => r.score)) * 1.05 || 1;
+  const bh = (H - m.t - m.b) / rows.length;
+  const X = v => m.l + v / xmax * (W - m.l - m.r);
+  rows.forEach((r, i) => {
+    const y = m.t + i * bh;
+    el("text", { x: m.l - 8, y: y + bh / 2 + 4, "text-anchor": "end", style: "font-size:12px" }, svg, r.policy);
+    el("rect", { x: X(0), y: y + bh * .2, width: X(r.err) - X(0), height: bh * .6, fill: colorOf(r.policy) }, svg);
+    el("rect", { x: X(r.err), y: y + bh * .2, width: X(r.err + lam * r.cost) - X(r.err), height: bh * .6,
+                 fill: colorOf(r.policy), "fill-opacity": .35 }, svg);
+    if (r === best) el("rect", { x: X(0) - 3, y: y + bh * .1, width: X(r.score) - X(0) + 6, height: bh * .8,
+                                fill: "none", stroke: "#111", "stroke-width": 2, rx: 3 }, svg);
+    el("text", { x: X(r.score) + 5, y: y + bh / 2 + 4 }, svg, r.score.toFixed(3));
+  });
+  el("text", { x: (W + m.l) / 2, y: H - 6, "text-anchor": "middle" }, svg, "foncé = erreur · clair = λ × coût");
+}
+
+
+/* ---------- Animation : le générateur en action ---------- */
+const FAMILY = m => ["ABS","polycarbonate","nylon PA6","PEEK","FR-4 nu"].includes(m) ? 0
+                 : ["PCB cuivré","acier inox","acier carbone"].includes(m) ? 1 : 2;
+const FAMILY_COLOR = ["#e7c9a9", "#9fb7c9", "#e3a857"];
+const SHOW_REJECTED = 3;   // refus montrés avant chaque plaque acceptée (les autres sont comptés)
+const Anim = { files: [], k: 0, data: null, frames: [], f: 0, playing: true, timer: null };
+
+function buildFrames(d) {
+  // Découpe les essais en images : on garde les SHOW_REJECTED derniers refus avant chaque succès
+  const frames = [], steps = d.growth.steps;
+  let pending = [], tries = 0, placed = 0;
+  for (const s of steps) {
+    tries++;
+    if (!s.ok) { pending.push(s); continue; }
+    for (const r of pending.slice(-SHOW_REJECTED)) frames.push({ type: "try", step: r, placed, tries: tries - 1 });
+    frames.push({ type: "place", step: s, placed: ++placed, tries });
+    pending = [];
+  }
+  for (let i = 0; i < 8; i++) frames.push({ type: "material", t: (i + 1) / 8, placed, tries });
+  for (let i = 0; i < 6; i++) frames.push({ type: "source", t: (i + 1) / 6, placed, tries });
+  for (let i = 0; i < 16; i++) frames.push({ type: "heat", t: (i + 1) / 16, placed, tries });
+  for (let i = 0; i < 14; i++) frames.push({ type: "hold", placed, tries });
+  return frames;
+}
+
+async function animLoad() {
+  Anim.data = await (await fetch("data/" + Anim.files[Anim.k].file)).json();
+  Anim.frames = buildFrames(Anim.data);
+  Anim.f = 0;
+}
+
+function animDraw() {
+  const d = Anim.data, fr = Anim.frames[Anim.f];
+  const cv = document.getElementById("animCv"), ctx = cv.getContext("2d");
+  const N = cv.width, pad = 30, sc = (N - 2 * pad) / 100;
+  const px = x => pad + x * sc, py = y => N - pad - y * sc;
+  const rect = (r, fill, stroke, lw, dash) => {
+    ctx.setLineDash(dash || []);
+    if (fill) { ctx.fillStyle = fill; ctx.fillRect(px(r[0]), py(r[1] + r[3]), r[2] * sc, r[3] * sc); }
+    if (stroke) { ctx.lineWidth = lw || 2; ctx.strokeStyle = stroke; ctx.strokeRect(px(r[0]), py(r[1] + r[3]), r[2] * sc, r[3] * sc); }
+    ctx.setLineDash([]);
+  };
+  ctx.clearRect(0, 0, N, N);
+  rect([0, 0, 100, 100], "#f6f7f9", "#cfd5df", 2, [8, 6]);   // le domaine 100 × 100 mm
+
+  const placed = d.plates.slice(0, fr.placed);
+  const stage = { try: 0, place: 0, material: 1, source: 2, heat: 3, hold: 3 }[fr.type];
+  const tMat = fr.type === "material" ? fr.t : stage >= 1 ? 1 : 0;
+  const tSrc = fr.type === "source" ? fr.t : stage >= 2 ? 1 : 0;
+  const tHeat = fr.type === "heat" ? fr.t : fr.type === "hold" ? 1 : 0;
+
+  // Plaques posées (gris -> couleur du matériau)
+  placed.forEach((p, i) => {
+    const c = tMat > 0 ? FAMILY_COLOR[FAMILY(p.material)] : "#d5dae3";
+    ctx.globalAlpha = 1; rect([p.x, p.y, p.w, p.h], tMat > 0 && tMat < 1 ? mix("#d5dae3", c, tMat) : c, "#475569", 2);
+  });
+
+  // Champ de température (fondu par-dessus)
+  if (tHeat > 0) {
+    const ref = d.runs[0], { xy, tri, T } = ref.mesh, lo = d.T_inf, hi = Math.max(...ref.tmax);
+    ctx.globalAlpha = tHeat;
+    for (let k = 0; k < tri.length; k += 3) {
+      const a = tri[k], b = tri[k + 1], c = tri[k + 2];
+      ctx.beginPath(); ctx.moveTo(px(xy[2 * a]), py(xy[2 * a + 1]));
+      ctx.lineTo(px(xy[2 * b]), py(xy[2 * b + 1])); ctx.lineTo(px(xy[2 * c]), py(xy[2 * c + 1])); ctx.closePath();
+      ctx.fillStyle = heat(((T[a] + T[b] + T[c]) / 3 - lo) / (hi - lo)); ctx.fill();
+      ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 0.5; ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    placed.forEach(p => rect([p.x, p.y, p.w, p.h], null, "#1f2937", 2));
+  }
+
+  // Étiquettes : matériau, puis source
+  ctx.font = "bold 20px system-ui"; ctx.textBaseline = "top";
+  placed.forEach((p, i) => {
+    ctx.fillStyle = "#111";
+    if (tMat > 0 && tHeat === 0 && p.w * sc > 70 && p.h * sc > 30) {
+      ctx.globalAlpha = tMat; ctx.font = "15px system-ui"; ctx.fillText(p.material, px(p.x) + 6, py(p.y + p.h) + 6); ctx.globalAlpha = 1;
+    }
+    if (p.q > 0 && tSrc > 0) {
+      const pulse = fr.type === "source" ? 1 + 0.25 * Math.sin(fr.t * Math.PI * 3) : 1;
+      ctx.font = `${Math.round(34 * pulse)}px system-ui`; ctx.textBaseline = "middle"; ctx.textAlign = "center";
+      ctx.fillText("⚡", px(p.x + p.w / 2), py(p.y + p.h / 2));
+      ctx.textAlign = "start"; ctx.textBaseline = "top";
+    }
+  });
+
+  // Essai en cours : ancre en pointillés, candidat rouge (refusé) ou vert (accepté)
+  if (fr.type === "try" || fr.type === "place") {
+    const s = fr.step;
+    if (s.anchor) rect(s.anchor, null, "#111", 4, [10, 6]);
+    if (fr.type === "try") rect(s.rect, "rgba(220,38,38,0.18)", "#dc2626", 3, [6, 4]);
+    else rect(s.rect, "rgba(22,163,74,0.25)", "#16a34a", 4);
+  }
+
+  const names = ["Croissance par accrochage", "Matériaux", "Source de chaleur", "Température (solveur, maillage fin)"];
+  document.getElementById("animStage").textContent =
+    `graine ${d.seed} · étape : ${names[stage]}`;
+  document.getElementById("animCount").innerHTML =
+    `Plaques posées : <b>${fr.placed} / ${d.plates.length}</b> · essais de placement : <b>${fr.tries}</b>` +
+    (d.growth.restarts ? ` · redémarrages avant cette tentative : <b>${d.growth.restarts}</b>` : "") +
+    (stage === 3 ? `<br>T<sub>air</sub> = ${d.T_inf} °C → T max = ${(d.T_inf + d.dT).toFixed(1)} °C` : "");
+  document.querySelectorAll("#animSteps li").forEach((li, i) =>
+    li.style.fontWeight = (i === Math.min(stage + 1, 4) || (stage === 0 && fr.placed <= 1 && i === 0)) ? "600" : "400");
+}
+
+function mix(c1, c2, t) {
+  const h = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const a = h(c1), b = h(c2);
+  return `rgb(${a.map((v, i) => Math.round(v + t * (b[i] - v)))})`;
+}
+
+async function animTick() {
+  if (!Anim.playing) return;
+  animDraw();
+  const fr = Anim.frames[Anim.f];
+  Anim.f++;
+  if (Anim.f >= Anim.frames.length) { Anim.k = (Anim.k + 1) % Anim.files.length; await animLoad(); }
+  const delay = { try: 110, place: 380, material: 70, source: 90, heat: 70, hold: 140 }[fr.type];
+  Anim.timer = setTimeout(animTick, delay);
+}
+
+async function initAnim() {
+  Anim.files = await (await fetch("data/fields_index.json")).json();
+  await animLoad();
+  document.getElementById("animPlay").onclick = e => {
+    Anim.playing = !Anim.playing;
+    e.target.textContent = Anim.playing ? "⏸ Pause" : "▶ Lecture";
+    if (Anim.playing) animTick();
+  };
+  document.getElementById("animNext").onclick = async () => {
+    clearTimeout(Anim.timer);
+    Anim.k = (Anim.k + 1) % Anim.files.length; await animLoad();
+    if (Anim.playing) animTick(); else animDraw();
+  };
+  animTick();
+}
+
+initAnim();
+initExplorer();
+initBench();
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+[
+ {
+  "seed": 50666,
+  "file": "fields_50666.json",
+  "n_plates": 10
+ },
+ {
+  "seed": 3,
+  "file": "fields_3.json",
+  "n_plates": 12
+ },
+ {
+  "seed": 17,
+  "file": "fields_17.json",
+  "n_plates": 11
+ },
+ {
+  "seed": 42,
+  "file": "fields_42.json",
+  "n_plates": 8
+ }
+]
