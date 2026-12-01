@@ -25,3 +25,8 @@ Thumbs.db
 .nuit/
 results/cache/
 results/train.pid
+
+# v2 : points de reprise et PID des entraînements (inutiles une fois terminés)
+results/v2/**/checkpoint.pt
+results/v2/**/checkpoint.tmp
+results/v2/**/train.pid

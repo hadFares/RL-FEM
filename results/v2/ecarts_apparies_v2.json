@@ -46,6 +46,15 @@
       "meilleur_que_G": 49,
       "moins_bon_que_G": 14,
       "egal_optimum": 47
+    },
+    "v2_ppo_nuit1": {
+      "r": -0.16741034573843233,
+      "moins_tout_G": 0.03240015571434525,
+      "erreur_type": 0.006680551646128234,
+      "marge_comblee": 0.6676353608521375,
+      "meilleur_que_G": 49,
+      "moins_bon_que_G": 11,
+      "egal_optimum": 45
     }
   }
 }

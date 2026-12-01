@@ -97,4 +97,68 @@ Tps(tout G) ≈ 0,0125 et Tps(tout U) ≈ 0,0003. Le maillage G a déjà ~18 foi
 
 **Ablation** : un second entraînement, lancé en parallèle, garde la récompense de la nuit 1 et prend les trois corrections d'optimisation de la v2 (`config/v2_ablation.json`). Il répond à la question : « corriger PPO aurait-il suffi ? »
 
-<!-- SECTIONS 4-6 -->
+## 4. Entraînements
+
+| entraînement | récompense | réglages PPO | itérations | durée | r déterministe, 50 assemblages de suivi (début → fin) |
+|---|---|---|---|---|---|
+| nuit 1 | nuit 1 | nuit 1 | 5 000 | 29 min | −0,087 → −0,084 |
+| ablation | nuit 1 | v2 | 6 000 | 55 min | −0,087 → **−0,059** (saut vers l'itération 2 000) |
+| **v2** | v2 | v2 | 6 000 | 70 min | −0,252 → **−0,175** (l'essentiel avant l'itération 1 000) |
+| récompense v2, PPO nuit 1 | v2 | nuit 1 | 6 000 | 53 min | −0,252 → **−0,181** |
+| v2, graine 1 | v2 | v2 | __G1_IT__ | __G1_MIN__ | −0,252 → __G1_RDET__ |
+
+Le point de départ est −0,252 sous la récompense v2 et −0,087 sous celle de la nuit 1 : c'est « tout G » dans les deux cas.
+
+Courbes de la v2 : `figures/v2/courbes_entrainement.png`.
+- U s'effondre vers l'itération 100, comme F pendant la nuit 1, puis **revient vers l'itération 600** et se stabilise à ~12 % des tirages, grâce au bonus d'entropie plus fort.
+- F reste stable vers 19 % des tirages, et l'entropie par plaque vers 0,4.
+- Sur les tables d'entraînement, renoncer à U ne coûte que 4 % de la marge (section 2) : son effondrement passager était sans gravité.
+
+## 5. Évaluation sur le jeu de test
+
+Mêmes 100 assemblages de test que la nuit 1, tous exhaustifs, lus dans les mêmes tables sans nouvelle résolution. « Marge comblée » vaut (r − r(tout G)) / (r(optimum) − r(tout G)) ; « e.t. » est l'erreur type de l'écart apparié à tout G sur les 100 assemblages.
+
+### 5.1 La v2, sous sa récompense (Err relatif, β = 30)
+
+| méthode | r | Tps | Err [K] | Err / ΔT_f | Seuil | verdict juste | écart à l'optimum |
+|---|---|---|---|---|---|---|---|
+| **GNN v2 (argmax)** | **−0,1694** | 0,0414 | 0,131 | 0,37 % | 0,0083 | 100 % | **0,0181** |
+| GNN v2 stochastique (espérance) | −0,1988 | 0,0583 | 0,149 | 0,41 % | 0,0091 | 100 % | 0,0475 |
+| GNN de la nuit 1 | −0,2448 | 0,0088 | 0,234 | 0,71 % | 0,0113 | 100 % | 0,0936 |
+| GNN ablation | −0,2308 | 0,0147 | 0,177 | 0,66 % | 0,0095 | 100 % | 0,0795 |
+| tout F | −1,0000 | 1 | 0 | 0 | 0 | 100 % | 0,8487 |
+| tout G | −0,1998 | 0,0125 | 0,218 | 0,55 % | 0,0110 | 100 % | 0,0485 |
+| tout U | −1,7694 | 0,0003 | 2,298 | 5,35 % | 0,0827 | 98 % | 1,6181 |
+| aléatoire (espérance exacte) | −0,8759 | 0,2613 | 0,763 | 1,82 % | 0,0344 | 99,3 % | 0,7246 |
+| optimum exhaustif | −0,1513 | 0,0474 | 0,118 | 0,31 % | 0,0052 | 100 % | 0 |
+
+- **La GNN v2 comble 63 % de la marge** entre tout G et l'optimum : +0,0304 ± 0,0066 sur tout G, soit 4,6 erreurs types. La nuit 1 en comblait 15 % sous sa propre récompense.
+- Elle est meilleure que tout G sur 49 assemblages, moins bonne sur 14, et égale à l'optimum sur **47 %** des assemblages.
+- **Niveaux choisis** : F 13,2 %, G 78,5 %, U 8,3 %, contre F 16,6 %, G 73,1 %, U 10,3 % pour l'optimum.
+- **En termes physiques** : l'erreur moyenne passe de 0,218 K (tout G) à 0,131 K, soit −40 %. En contrepartie, Tps passe de 0,0125 à 0,041 : c'est toujours 24 fois moins que le maillage fin. Le point est collé au front de Pareto exhaustif (`figures/v2/erreur_cout.png`).
+- Aucun dépassement manqué, aucune fausse alerte : le verdict est juste sur les 100 assemblages. C'est aussi le cas de tout G sur ce jeu, ce critère ne départage donc pas les méthodes ici.
+- Par n, la part comblée vaut 73 % (n = 3), 72 % (4), 54 % (5) et 53 % (6) : elle diminue avec n, mais reste nette.
+
+### 5.2 Plan 2 × 2 : récompense × réglages de PPO
+
+Part de la marge comblée sur le test, chaque politique jugée sous **sa propre** récompense :
+
+| | PPO de la nuit 1 (entropie 0,1, lot, G = 8) | PPO v2 (entropie 0,2, par assemblage, G = 16) |
+|---|---|---|
+| **récompense de la nuit 1** (Err en K, β = 0,1) | 15 % (+0,0017 ± 0,0007) | **44 %** (+0,0050 ± 0,0026) |
+| **récompense v2** (Err relatif, β = 30) | **67 %** (+0,0324 ± 0,0067) | **63 %** (+0,0304 ± 0,0066) |
+
+Lecture :
+- **Avec la récompense de la nuit 1, les corrections de PPO étaient nécessaires**. Elles font passer la part comblée de 15 % à 44 %, en empêchant l'effondrement de F (section 2, cause 1). Elles ne suffisent pas pour autant : plus de la moitié de la marge reste à prendre, parce qu'elle est concentrée sur quelques assemblages chauds.
+- **Avec la récompense v2, elles ne servent plus** : 67 % avec les réglages de la nuit 1, contre 63 % avec ceux de la v2. L'écart (−0,0020 ± 0,0032) est dans le bruit. F est alors rentable sur assez de plaques (17 % des niveaux optimaux) pour ne jamais s'effondrer, et la marge est mieux répartie entre les assemblages. U s'effondre bien, avec ces réglages, vers l'itération 100 puis revient, mais sa perte coûte peu (4 % de la marge).
+- **Le changement de récompense est donc le levier principal**, et c'est aussi le seul qui touche à un point validé. Si tu préfères garder la récompense de la nuit 1, il faut au minimum les corrections de PPO (entropie 0,2 surtout).
+
+Sous la récompense de la nuit 1, la politique de l'ablation utilise F sur 4,3 % des plaques (l'optimum : 3,6 %). Elle égale l'optimum sur 49 % des assemblages, mais elle est aussi moins bonne que tout G sur 20 d'entre eux, contre 10 pour la nuit 1. Son gain sur la politique de la nuit 1 vaut +0,0033 ± 0,0025 sur le test : du bon côté, mais à 1,3 erreur type seulement. Sur les 50 assemblages de suivi, l'écart est beaucoup plus net (−0,059 contre −0,084).
+
+**Croiser les récompenses n'a pas de sens pour juger l'apprentissage.** Sous la récompense de la nuit 1, la politique v2 fait moins bien que tout G (−0,0711 contre −0,0564), parce qu'elle paie F pour réduire l'erreur, ce que cette récompense ne valorise pas. À l'inverse, sous la récompense v2, la politique de la nuit 1 et celle de l'ablation font moins bien que tout G : elles mettent U trop souvent et F trop rarement. Les deux récompenses encodent deux compromis différents entre temps et précision : c'est à toi de choisir celui que tu veux.
+
+### 5.3 Variabilité entre graines
+
+__GRAINE1__
+
+<!-- SECTION 6 -->
