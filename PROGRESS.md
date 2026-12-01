@@ -69,3 +69,21 @@ Une entrée par tâche terminée, bloquée ou modifiée.
 - Pas de relance : le signal du plan est présent, et l'argmax bat aussi « tout G » sur l'entraînement. Le modèle final est celui de l'itération 5 000.
 - Reprise : la session qui avait lancé l'entraînement s'est fermée vers 00:57 (processus parent disparu) ; l'entraînement et le calcul des tables ont continué seuls, et une nouvelle session a repris le suivi à 01:05.
 - Preuve : `uv run pytest -q tests/acceptance/test_resultats.py -k train` → `1 passed, 3 deselected in 0.06s`
+
+## T8 : Évaluation (01:25)
+- Fait : `src/evaluate.py` sur les 100 assemblages de test (graines [600000, 600100), n ∈ [3, 6] : tous exhaustifs, 3^n actions résolues une fois, tables dans `results/cache/tables_test.pkl`, ~25 min avec 4 processus pendant l'entraînement). → `results/eval.json`, `figures/courbes_entrainement.png`, `figures/erreur_cout.png` (axe Err borné à 0).
+- Tableau (moyennes sur les 100 assemblages) :
+
+| méthode | r | Tps | Err [K] | Seuil | dép. manqués | fausses alertes | verdict juste | écart à l'optimum |
+|---|---|---|---|---|---|---|---|---|
+| gnn (argmax) | −0,0547 | 0,0088 | 0,234 | 0,0113 | 0 | 0 | 1,000 | 0,0097 |
+| gnn stochastique (espérance) | −0,0592 | 0,0106 | 0,252 | 0,0117 | 0,0001 | 0,00006 | 1,000 | 0,0142 |
+| tout F | −1,0000 | 1 | 0 | 0 | 0 | 0 | 1 | 0,9550 |
+| tout G | −0,0564 | 0,0125 | 0,218 | 0,0110 | 0 | 0 | 1,000 | 0,0114 |
+| tout U | −0,3954 | 0,0003 | 2,298 | 0,0827 | 0,075 | 0,0055 | 0,980 | 0,3504 |
+| aléatoire (espérance exacte) | −0,4064 | 0,2613 | 0,763 | 0,0344 | 0,025 | 0,0036 | 0,993 | 0,3614 |
+| optimum exhaustif | −0,0450 | 0,0138 | 0,181 | 0,0066 | 0 | 0 | 1 | 0 |
+
+- Lecture : la GNN comble ~15 % de l'écart entre tout G et l'optimum (0,0114 → 0,0097) ; elle est égale à l'optimum sur 42 % des assemblages, à tout G sur 35 % ; meilleure que tout G sur 55, moins bonne sur 10, égale sur 35. Niveaux choisis : F 0 %, G 72 %, U 28 % (optimum : 3,6 / 65,2 / 31,2 %). 70 % de son écart à l'optimum (0,680 sur 0,972, en somme) vient des 16 assemblages où l'optimum met F sur au moins une plaque (écart moyen 0,043 contre 0,044 pour tout G) ; sur les 84 autres, écart 0,0035 contre 0,0052 pour tout G. Par n, r(gnn) − r(tout G) : +0,0027 (n = 3), +0,0026 (4), +0,0013 (5), −0,0003 (6).
+- Écart (ND12) : ajout d'une méthode `gnn_stochastique` (espérance exacte de la politique stochastique sous la loi produit, lue dans les tables) et de champs supplémentaires dans `eval.json` (`r_par_n`, `repartition_niveaux`, `gnn_egal_optimum`, `gnn_egal_tout_G`, `front_pareto`, `actions_gnn`) ; le format permet les champs supplémentaires. Test propre : `tests/test_evaluate.py::test_politique_stochastique`.
+- Preuve : `uv run pytest -q tests/acceptance/test_resultats.py -k eval` → `1 passed, 3 deselected in 0.02s`

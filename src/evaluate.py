@@ -186,6 +186,7 @@ def plot_error_cost(results, front):
                    label=f"{name} (r = {v['r']:.3f})")
     ax.set_xscale("log")
     ax.set_yscale("symlog", linthresh=1e-3)
+    ax.set_ylim(bottom=0)
     ax.set_xlabel("Tps = (N / N_f)^1.5, moyenne sur le jeu de test")
     ax.set_ylabel("Err [K], moyenne sur le jeu de test")
     ax.set_title("Courbe erreur–coût (jeu de test)")
