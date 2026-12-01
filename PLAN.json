@@ -15,7 +15,7 @@
       "livrables": [],
       "verif": "uv run python -c \"import torch, skfem, gmsh, pytest\" && uv run pytest -q tests/test_heat.py",
       "bloquable": false,
-      "passes": false,
+      "passes": true,
       "raison": ""
     },
     {
