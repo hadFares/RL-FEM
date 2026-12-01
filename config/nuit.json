@@ -1,0 +1,37 @@
+{
+  "_note": "Valeurs de la nuit. recompense et ppo : vérifiées par tests/acceptance/test_garde.py (beta, lr et entropie ajustables selon les règles). Les champs null sont remplis en T2.",
+  "recompense": {
+    "alpha": 1.0,
+    "beta": 0.1,
+    "gamma": 2.0,
+    "delta_K": 5.0,
+    "tau_K": 2.0,
+    "exposant_tps": 1.5,
+    "err_normalise_par_n": true,
+    "seuil_normalise_par_n": false
+  },
+  "ppo": {
+    "B": 16,
+    "G": 8,
+    "epochs": 4,
+    "minibatch": 32,
+    "clip": 0.2,
+    "lr": 0.0003,
+    "entropie": 0.01,
+    "grad_clip": 0.5
+  },
+  "n_range": null,
+  "graines": {
+    "entrainement": null,
+    "calibration": null,
+    "test": null
+  },
+  "K": null,
+  "budget": {
+    "n_assemblages_entrainement": null,
+    "iterations": null,
+    "minutes_entrainement": null,
+    "jeu": null,
+    "processus": null
+  }
+}
