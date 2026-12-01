@@ -98,7 +98,7 @@ def product_law(P, actions):
 def metrics(tables, choice, cfg):
     """choice[k] pour tables[k] : indice de l'action choisie, None pour la loi uniforme, ou un
     vecteur de probabilités sur les 3^n actions (espérance exacte d'une politique stochastique)."""
-    r, tps, err, seuil, gap, verdict = [], [], [], [], [], []
+    r, tps, err, err_rel, seuil, gap, verdict = [], [], [], [], [], [], []
     missed = exceed = false_alarm = safe = 0.0
     for t, c in zip(tables, choice):
         rr = rewards(t, cfg)
@@ -119,9 +119,11 @@ def metrics(tables, choice, cfg):
         r.append(w @ rr)
         tps.append(w @ t["tps"])
         err.append(w @ t["err"])
+        err_rel.append(w @ (t["err"] / t["dT_f"]))
         seuil.append(w @ t["seuil"])
         gap.append(rr.max() - w @ rr)
     return {"r": float(np.mean(r)), "tps": float(np.mean(tps)), "err": float(np.mean(err)),
+            "err_relatif": float(np.mean(err_rel)),
             "seuil": float(np.mean(seuil)),
             "taux_depassements_manques": float(missed / exceed) if exceed else 0.0,
             "taux_fausses_alertes": float(false_alarm / safe) if safe else 0.0,
@@ -129,14 +131,15 @@ def metrics(tables, choice, cfg):
             "r_par_assemblage": [float(x) for x in r]}
 
 
-def pareto_front(tables, n_points=60):
+def pareto_front(tables, n_points=60, relative=False):
     """Front (Tps, Err) moyen : pour chaque poids lam, chaque assemblage prend l'action qui
-    minimise Tps + lam Err, puis on moyenne sur les assemblages."""
+    minimise Tps + lam Err, puis on moyenne sur les assemblages. relative : Err / Delta T_f."""
     front = []
-    for lam in np.logspace(-4, 4, n_points):
-        picks = [int(np.argmin(t["tps"] + lam * t["err"])) for t in tables]
+    for lam in np.logspace(-4, 6, n_points):
+        errs = [t["err"] / t["dT_f"] if relative else t["err"] for t in tables]
+        picks = [int(np.argmin(t["tps"] + lam * e)) for t, e in zip(tables, errs)]
         front.append((float(np.mean([t["tps"][i] for t, i in zip(tables, picks)])),
-                      float(np.mean([t["err"][i] for t, i in zip(tables, picks)]))))
+                      float(np.mean([e[i] for e, i in zip(errs, picks)]))))
     return sorted(set(front))
 
 
@@ -182,27 +185,32 @@ def plot_training():
     plt.close(fig)
 
 
-def plot_error_cost(results, front):
+def plot_error_cost(results, fronts):
+    """fronts : {"err": front en K, "err_relatif": front en erreur relative}."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots(figsize=(8, 6))
-    ax.plot(*zip(*front), "-", color="0.5", lw=1.5, label="front de Pareto exhaustif (moyenne)")
-    styles = {"gnn": ("*", "C3", 220), "gnn_stochastique": ("P", "C3", 90), "tout_F": ("s", "k", 70), "tout_G": ("D", "C0", 70),
-              "tout_U": ("v", "C2", 80), "aleatoire": ("x", "C7", 80), "optimum": ("o", "C1", 80)}
-    for name, (m, c, s) in styles.items():
-        v = results[name]
-        ax.scatter(v["tps"], v["err"], marker=m, color=c, s=s, zorder=3,
-                   label=f"{name} (r = {v['r']:.3f})")
-    ax.set_xscale("log")
-    ax.set_yscale("symlog", linthresh=1e-3)
-    ax.set_ylim(bottom=0)
-    ax.set_xlabel("Tps = (N / N_f)^1.5, moyenne sur le jeu de test")
-    ax.set_ylabel("Err [K], moyenne sur le jeu de test")
-    ax.set_title("Courbe erreur–coût (jeu de test)")
-    ax.grid(alpha=0.3, which="both")
-    ax.legend(fontsize=8)
+    styles = {"gnn": ("*", "C3", 220), "gnn_stochastique": ("P", "C3", 90), "gnn_nuit1": ("*", "C4", 120),
+              "tout_F": ("s", "k", 70), "tout_G": ("D", "C0", 70), "tout_U": ("v", "C2", 80),
+              "aleatoire": ("x", "C7", 80), "optimum": ("o", "C1", 80)}
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6))
+    for ax, key, label, lin in ((axes[0], "err", "Err [K]", 1e-3), (axes[1], "err_relatif", "Err / ΔT_f", 1e-5)):
+        ax.plot(*zip(*fronts[key]), "-", color="0.5", lw=1.5, label="front de Pareto exhaustif (moyenne)")
+        for name, (m, c, s) in styles.items():
+            if name not in results:
+                continue
+            v = results[name]
+            ax.scatter(v["tps"], v[key], marker=m, color=c, s=s, zorder=3, label=f"{name} (r = {v['r']:.3f})")
+        ax.set_xscale("log")
+        ax.set_yscale("symlog", linthresh=lin)
+        ax.set_ylim(bottom=0)
+        ax.set_xlabel("Tps = (N / N_f)^1.5, moyenne sur le jeu de test")
+        ax.set_ylabel(f"{label}, moyenne sur le jeu de test")
+        ax.grid(alpha=0.3, which="both")
+        ax.legend(fontsize=8)
+    axes[0].set_title("Courbe erreur–coût, erreur en kelvins (jeu de test)")
+    axes[1].set_title("Courbe erreur–coût, erreur relative (jeu de test)")
     fig.tight_layout()
     fig.savefig(FIGURES / "erreur_cout.png", dpi=120)
     plt.close(fig)
@@ -212,6 +220,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tables-seulement", action="store_true")
     ap.add_argument("--processus", type=int)
+    ap.add_argument("--autre-modele", action="append", default=[], metavar="NOM=CHEMIN",
+                    help="politique supplémentaire évaluée en argmax (ex. gnn_nuit1=results/model.pt)")
     args = ap.parse_args()
     cfg = env.load_config()
     set_output(cfg)
@@ -233,14 +243,21 @@ def main():
         "aleatoire": [None] * len(tables),
         "optimum": [int(np.argmax(rewards(t, cfg))) for t in tables],
     }
-    results = {name: metrics(tables, choices[name], cfg) for name in METHODS}
+    methods = list(METHODS)
+    for spec in args.autre_modele:
+        name, path = spec.split("=", 1)
+        other = [P.argmax(0).tolist() for P in gnn_probs(load_policy(ROOT / path), assemblies)]
+        choices[name] = [action_index(a) for a in other]
+        methods.insert(2, name)
+    results = {name: metrics(tables, choices[name], cfg) for name in methods}
 
     levels = np.concatenate(gnn)
     opt_levels = np.concatenate([all_actions(len(t["Mf"]))[i] for t, i in zip(tables, choices["optimum"])])
     sizes = np.array([len(t["Mf"]) for t in tables])
     par_n = {str(n): {name: float(np.mean([r for r, s in zip(results[name]["r_par_assemblage"], sizes) if s == n]))
-                      for name in METHODS} for n in sorted(set(sizes))}
+                      for name in methods} for n in sorted(set(sizes))}
     front = pareto_front(tables)
+    fronts = {"err": front, "err_relatif": pareto_front(tables, relative=True)}
     out = {
         "graines_test": cfg["graines"]["test"],
         "n_range": list(n_range),
@@ -262,7 +279,7 @@ def main():
     (RESULTS / "eval.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     FIGURES.mkdir(parents=True, exist_ok=True)
     plot_training()
-    plot_error_cost(results, front)
+    plot_error_cost(results, fronts)
     print(json.dumps({k: v for k, v in out.items() if k not in ("actions_gnn", "front_pareto")}, indent=2))
 
 

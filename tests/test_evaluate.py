@@ -23,7 +23,7 @@ def _table():
     Mg[action_index([1, 1])] = [45.0, 40.0]       # GG : dépassement manqué sur la plaque 0
     Mg[action_index([2, 2])] = [52.0, 51.0]       # UU : fausse alerte sur la plaque 1
     return {"seed": 0, "actions": acts, "tps": np.linspace(1, 0.1, 9), "err": np.linspace(0, 2, 9),
-            "seuil": np.zeros(9), "Mg": Mg, "Mf": np.array([55.0, 40.0]), "T_crit": 50.0}
+            "seuil": np.zeros(9), "Mg": Mg, "Mf": np.array([55.0, 40.0]), "T_crit": 50.0, "dT_f": 35.0}
 
 
 def test_action_index():
