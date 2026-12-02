@@ -1,0 +1,14 @@
+{
+  "iterations": 6000,
+  "minutes": 54.67217365105947,
+  "arret": "fin",
+  "relances": 0,
+  "changements_hyperparametres": [],
+  "r_politique": -0.05923685948616533,
+  "r_aleatoire": -0.4314343845762982,
+  "signal_apprentissage": true,
+  "entropie_fin": 0.39689281582832336,
+  "n_assemblages_suivi": 50,
+  "tirages_aleatoires_par_assemblage": 16,
+  "resolutions_en_cache": 82494
+}

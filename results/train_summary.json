@@ -1,0 +1,27 @@
+{
+  "iterations": 5000,
+  "minutes": 29.218140510718026,
+  "arret": "fin",
+  "relances": 0,
+  "changements_hyperparametres": [
+    {
+      "quand": "avant l'entra\u00eenement (test de fum\u00e9e, 01:40)",
+      "entropie": [
+        0.01,
+        0.1
+      ],
+      "lr": [
+        0.0003,
+        0.0003
+      ],
+      "raison": "effondrement de l'entropie (\u00a74.4) : entropie par plaque 1,10 -> 0,011 en 42 it\u00e9rations avec 0,01 ; m\u00eame effondrement (< 0,02 en 40 it\u00e9rations) avec 0,05 et 0,1 quand le bonus \u00e9tait moyenn\u00e9 par plaque ; avec l'entropie de la loi jointe et 0,1 : entropie 0,41 \u00e0 0,58 sur 80 it\u00e9rations"
+    }
+  ],
+  "r_politique": -0.08404382759022601,
+  "r_aleatoire": -0.4314343845762982,
+  "signal_apprentissage": true,
+  "entropie_fin": 0.3618123233318329,
+  "n_assemblages_suivi": 50,
+  "tirages_aleatoires_par_assemblage": 16,
+  "resolutions_en_cache": 48078
+}

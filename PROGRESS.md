@@ -55,7 +55,7 @@ Une entrée par tâche terminée, bloquée ou modifiée.
 - Preuve : `uv run pytest -q tests/acceptance/test_ppo.py` → `5 passed, 1 warning in 30.95s` (bandit synthétique appris à ≥ 80 %).
 - Écarts au plan (ND08) : `tests/acceptance/test_ppo.py` n'importe pas `_commun`, donc lancé seul (sa commande verif) il ne trouvait pas `policy` (`ModuleNotFoundError`). Correction sans toucher au test : `[tool.pytest.ini_options] pythonpath = ["src"]` dans `pyproject.toml`.
 
-## T7 : Entraînement (en cours, lancé à 00:51)
+## T7 : Entraînement (lancé à 00:51, fini à 01:21)
 - Fait : `src/train.py` (tranches de 55 min, point de reprise toutes les 25 itérations, `--resume`, `--relance`), cache des récompenses par (graine, action) gardé dans le point de reprise, références fines sur disque (`results/cache/fine/`, partagées par les processus), PID MSYS dans `results/train.pid` (`kill -0` du hook ne marche qu'avec ce PID, vérifié). Suivi : `results/train_log.csv` (une ligne par itération), `results/train_eval.csv` (politique déterministe sur 50 assemblages d'entraînement toutes les 50 itérations).
 - Test de fumée (1,5 min, 42 itérations, 1,3 s par itération) : la chaîne tourne, mais **l'entropie s'effondre** : 1,10 → 0,011 en 42 itérations, politique « tout G ».
 - Réglages comparés sur 80 itérations (même graine) : bonus moyenné par plaque, (lr, entropie) = (3e-4, 0,01), (1e-4, 0,05), (1e-4, 0,1), (3e-4, 0,1) → entropie < 0,035 dès l'itération 40 dans tous les cas. Avec l'entropie de la loi jointe : (3e-4, 0,01) → 0,004 ; (3e-4, 0,1) → 0,41 à 0,58 ; (1e-4, 0,1) → 0,054.
@@ -63,3 +63,32 @@ Une entrée par tâche terminée, bloquée ou modifiée.
 - Écart (ND10, permis par le §4.4 car l'entropie s'effondre) : bonus d'entropie 0,01 → **0,1** (maximum permis par test_garde), lr inchangé (3e-4). Noté dans `config/nuit.json` (`changements_hyperparametres`) et repris dans `train_summary.json`.
 - Écart (ND11) : `budget.iterations` 3 000 → 5 000, car une itération prend ~1 à 1,7 s au lieu des ~3 s estimés ; le plafond de 150 min reste.
 - Remarque : à l'initialisation, l'argmax de la politique est déjà « tout G » sur les 50 assemblages de suivi (r = −0,087) ; le critère « r(politique déterministe) > r(aléatoire) » serait donc rempli sans apprentissage. À garder en tête pour lire le signal d'apprentissage.
+- Fin (01:21) : arrêt « fin » après 5 000 itérations en 29,2 min (budget de 150 min non atteint), 0 relance, 48 078 récompenses en cache. Entropie par plaque 0,50 → 0,40 (blocs de 500 it.) ; F/G/U des tirages ≈ 0,002 / 0,69 / 0,31 ; r moyen des tirages −0,090 (it. 1–500) → −0,074 (it. 4 501–5 000).
+- Signal d'apprentissage (critère du plan) : r(politique déterministe, 50 assemblages de suivi) = −0,0840 > r(aléatoire) = −0,4314 → vrai. Comme noté plus haut, « tout G » le remplit aussi (−0,0869). Mesure plus exigeante, sur les mêmes 50 assemblages d'entraînement (script de diagnostic hors dépôt, 16 tirages par assemblage) : tout G −0,0869 ; argmax −0,0840 ; loi stochastique −0,0876 ; meilleure action « un seul U, le reste G » (oracle) −0,0835. La politique discrimine : P(U) de 0,001 à 0,88 (médiane 0,15), U choisi par l'argmax sur 70/234 plaques ; mais P(F) ≤ 0,006 partout : F n'est jamais choisi, alors qu'il forme 5,7 % des niveaux optimaux en calibration.
+- r déterministe sur les 50 assemblages de suivi (moyenne par blocs de 10 mesures) : −0,0874 (it. 1–450), −0,0847 (2 000–2 450), −0,0842 (3 000–3 450), −0,0866 (4 500–4 950, une mesure à −0,100), −0,0840 à la fin : gain lent et faible.
+- Pas de relance : le signal du plan est présent, et l'argmax bat aussi « tout G » sur l'entraînement. Le modèle final est celui de l'itération 5 000.
+- Reprise : la session qui avait lancé l'entraînement s'est fermée vers 00:57 (processus parent disparu) ; l'entraînement et le calcul des tables ont continué seuls, et une nouvelle session a repris le suivi à 01:05.
+- Preuve : `uv run pytest -q tests/acceptance/test_resultats.py -k train` → `1 passed, 3 deselected in 0.06s`
+
+## T8 : Évaluation (01:25)
+- Fait : `src/evaluate.py` sur les 100 assemblages de test (graines [600000, 600100), n ∈ [3, 6] : tous exhaustifs, 3^n actions résolues une fois, tables dans `results/cache/tables_test.pkl`, ~25 min avec 4 processus pendant l'entraînement). → `results/eval.json`, `figures/courbes_entrainement.png`, `figures/erreur_cout.png` (axe Err borné à 0).
+- Tableau (moyennes sur les 100 assemblages) :
+
+| méthode | r | Tps | Err [K] | Seuil | dép. manqués | fausses alertes | verdict juste | écart à l'optimum |
+|---|---|---|---|---|---|---|---|---|
+| gnn (argmax) | −0,0547 | 0,0088 | 0,234 | 0,0113 | 0 | 0 | 1,000 | 0,0097 |
+| gnn stochastique (espérance) | −0,0592 | 0,0106 | 0,252 | 0,0117 | 0,0001 | 0,00006 | 1,000 | 0,0142 |
+| tout F | −1,0000 | 1 | 0 | 0 | 0 | 0 | 1 | 0,9550 |
+| tout G | −0,0564 | 0,0125 | 0,218 | 0,0110 | 0 | 0 | 1,000 | 0,0114 |
+| tout U | −0,3954 | 0,0003 | 2,298 | 0,0827 | 0,075 | 0,0055 | 0,980 | 0,3504 |
+| aléatoire (espérance exacte) | −0,4064 | 0,2613 | 0,763 | 0,0344 | 0,025 | 0,0036 | 0,993 | 0,3614 |
+| optimum exhaustif | −0,0450 | 0,0138 | 0,181 | 0,0066 | 0 | 0 | 1 | 0 |
+
+- Lecture : la GNN comble ~15 % de l'écart entre tout G et l'optimum (0,0114 → 0,0097) ; elle est égale à l'optimum sur 42 % des assemblages, à tout G sur 35 % ; meilleure que tout G sur 55, moins bonne sur 10, égale sur 35. Niveaux choisis : F 0 %, G 72 %, U 28 % (optimum : 3,6 / 65,2 / 31,2 %). 70 % de son écart à l'optimum (0,680 sur 0,972, en somme) vient des 16 assemblages où l'optimum met F sur au moins une plaque (écart moyen 0,043 contre 0,044 pour tout G) ; sur les 84 autres, écart 0,0035 contre 0,0052 pour tout G. Par n, r(gnn) − r(tout G) : +0,0027 (n = 3), +0,0026 (4), +0,0013 (5), −0,0003 (6).
+- Écart (ND12) : ajout d'une méthode `gnn_stochastique` (espérance exacte de la politique stochastique sous la loi produit, lue dans les tables) et de champs supplémentaires dans `eval.json` (`r_par_n`, `repartition_niveaux`, `gnn_egal_optimum`, `gnn_egal_tout_G`, `front_pareto`, `actions_gnn`) ; le format permet les champs supplémentaires. Test propre : `tests/test_evaluate.py::test_politique_stochastique`.
+- Preuve : `uv run pytest -q tests/acceptance/test_resultats.py -k eval` → `1 passed, 3 deselected in 0.02s`
+
+## T9 : Rapport (01:32)
+- Fait : `docs/rapport_nuit.md` (sections du plan dans l'ordre, NV01 à NV22, ND01 à ND13, tableau d'évaluation, interprétation, suite). `scripts/diagnostic_suivi.py` versé dans le dépôt (chiffres du diagnostic de T7, sortie dans `results/diagnostic_suivi.log`). Mesures ajoutées pour le rapport : r(gnn) − r(tout G) sur le test = +0,0017, erreur type 0,0007 (100 assemblages appariés) ; écart à l'optimum : moyenne 0,0097, médiane 0,0005.
+- Écart (ND13) : `tests/test_env.py` renommé `tests/test_env_unitaire.py`, car il portait le même nom que `tests/acceptance/test_env.py` et `uv run pytest -q` échouait à la collecte (« import file mismatch »). Tests d'acceptation non touchés.
+- Preuve : `uv run python scripts/check_plan.py --rapport && uv run pytest -q` → `RAPPORT CONFORME` puis `47 passed, 1 warning`.

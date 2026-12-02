@@ -1,4 +1,4 @@
-"""PPO pour un bandit contextuel (docs/consignes_nuit.md F3, F10, §4.2, §4.3).
+"""PPO pour un bandit contextuel (docs/consignes_nuit.md F3, F10, §4.2, §4.3), L niveaux.
 
 Une seule étape, sans actualisation ni GAE : l'avantage d'une action est r - b(s), avec pour b(s)
 la moyenne des autres tirages du même assemblage (leave-one-out sur G tirages), puis une
@@ -9,7 +9,7 @@ import torch
 
 
 def joint_logprob(P: torch.Tensor, levels) -> torch.Tensor:
-    """log pi(a | s) = somme sur i de log P[a_i, i], avec P de forme (3, n)."""
+    """log pi(a | s) = somme sur i de log P[a_i, i], avec P de forme (L, n)."""
     levels = torch.as_tensor(levels, dtype=torch.long)
     return torch.log(P.gather(0, levels[None, :])).sum()
 
@@ -22,11 +22,15 @@ def joint_logprob_from_log(logP: torch.Tensor, levels: torch.Tensor) -> torch.Te
     return logP.T.gather(1, levels.T).sum(0)
 
 
-def advantages(R: torch.Tensor, eps: float = 1e-8) -> torch.Tensor:
-    """R de forme (B, G) : r_g moins la moyenne des autres tirages du même assemblage,
-    puis moyenne 0 et écart-type 1 sur tout le lot."""
+def advantages(R: torch.Tensor, eps: float = 1e-8, norm: str = "lot") -> torch.Tensor:
+    """R de forme (B, G) : r_g moins la moyenne des autres tirages du même assemblage, puis
+    norm = "lot" : moyenne 0 et écart-type 1 sur tout le lot (nuit 1) ;
+    norm = "groupe" (v2) : chaque assemblage divisé par l'écart-type de ses propres tirages, pour
+    qu'un assemblage chaud (récompenses très étalées) ne domine pas le lot."""
     G = R.shape[1]
     A = R - (R.sum(dim=1, keepdim=True) - R) / (G - 1)
+    if norm == "groupe":
+        return A / (R.std(dim=1, keepdim=True) + eps)
     return (A - A.mean()) / (A.std() + eps)
 
 

@@ -1,11 +1,12 @@
-"""Politique GNN à passage de messages (docs/consignes_nuit.md, F5).
+"""Politique GNN à passage de messages.
 
     Z^(0) = X standardisé,   Z^(k) = upd_k([Z^(k-1)  A msg_k(Z^(k-1))]),   k = 1..K,
-    P = softmax par sommet de rho(Z^(K)),   P de forme (3, n), lignes FINE, COARSE, ONE_NODE.
+    P = softmax par sommet de rho(Z^(K)),   P de forme (L, n) : la ligne l est le niveau l.
 
-msg_k, upd_k et rho sont des MLP appliqués ligne par ligne ; rho est commun à tous les sommets.
-Rien ne dépend de la numérotation : permuter les plaques permute les colonnes de P. Plusieurs
-graphes se traitent ensemble avec A diagonale par blocs.
+msg_k, upd_k et rho sont des MLP appliqués ligne par ligne ; rho est commun à tous les sommets
+et sort L scores (un par niveau de maillage). Rien ne dépend de la numérotation : permuter les
+plaques permute les colonnes de P. Plusieurs graphes se traitent ensemble avec A diagonale par
+blocs.
 
 La standardisation de X (moyenne, écart-type) et l'échelle de A sont des tampons du module,
 fixés sur le jeu d'entraînement (set_normalization) et enregistrés avec les poids ; la politique
@@ -21,9 +22,9 @@ def mlp(d_in: int, d_hidden: int, d_out: int) -> nn.Sequential:
 
 
 class GNNPolicy(nn.Module):
-    def __init__(self, in_dim: int, K: int, hidden: int = 64):
+    def __init__(self, in_dim: int, K: int, hidden: int = 64, L: int = 5):
         super().__init__()
-        self.K = K
+        self.K, self.L = K, L
         self.register_buffer("x_mean", torch.zeros(in_dim))
         self.register_buffer("x_std", torch.ones(in_dim))
         self.register_buffer("a_scale", torch.tensor(1.0))
@@ -31,7 +32,7 @@ class GNNPolicy(nn.Module):
         self.msg = nn.ModuleList(mlp(d, hidden, hidden) for d in dims[:-1])
         # tanh en sortie de upd_k : Z reste borné, même pour des entrées brutes non standardisées
         self.upd = nn.ModuleList(nn.Sequential(mlp(d + hidden, hidden, hidden), nn.Tanh()) for d in dims[:-1])
-        self.rho = mlp(hidden, hidden, 3)
+        self.rho = mlp(hidden, hidden, L)
         with torch.no_grad():                 # politique presque uniforme au départ
             self.rho[-1].weight.mul_(0.01)
             self.rho[-1].bias.zero_()
@@ -42,7 +43,7 @@ class GNNPolicy(nn.Module):
         self.a_scale.fill_(float(a_scale))
 
     def logits(self, A: torch.Tensor, X: torch.Tensor) -> torch.Tensor:
-        """Scores (n, 3)."""
+        """Scores (n, L)."""
         Z = (X - self.x_mean) / self.x_std
         A = A * self.a_scale
         for msg, upd in zip(self.msg, self.upd):
@@ -50,13 +51,13 @@ class GNNPolicy(nn.Module):
         return self.rho(Z)
 
     def log_probs(self, A: torch.Tensor, X: torch.Tensor) -> torch.Tensor:
-        """log P, de forme (3, n)."""
+        """log P, de forme (L, n)."""
         return torch.log_softmax(self.logits(A, X), dim=1).T
 
     def forward(self, A: torch.Tensor, X: torch.Tensor) -> torch.Tensor:
-        """P, de forme (3, n) : la colonne i est la loi du niveau de la plaque i."""
+        """P, de forme (L, n) : la colonne i est la loi du niveau de la plaque i."""
         return torch.softmax(self.logits(A, X), dim=1).T
 
 
-def make_policy(in_dim: int, K: int, hidden: int = 64) -> GNNPolicy:
-    return GNNPolicy(in_dim, K, hidden)
+def make_policy(in_dim: int, K: int, hidden: int = 64, L: int = 5) -> GNNPolicy:
+    return GNNPolicy(in_dim, K, hidden, L)

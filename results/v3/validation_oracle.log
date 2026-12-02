@@ -1,0 +1,28 @@
+19:51:16 tables exhaustives : 20 x 3125 actions, 62500 résolutions, 1337 s
+19:51:17 b10_g2 : part de la marge 100.0%, optimum exact 100%, 328 résolutions
+19:51:18 b10_g10 : part de la marge 100.0%, optimum exact 100%, 329 résolutions
+19:51:18 b10_g30 : part de la marge 100.0%, optimum exact 100%, 326 résolutions
+19:51:18 b30_g2 : part de la marge 100.0%, optimum exact 100%, 334 résolutions
+19:51:18 b30_g10 : part de la marge 100.0%, optimum exact 100%, 333 résolutions
+19:51:18 b30_g30 : part de la marge 100.0%, optimum exact 100%, 328 résolutions
+19:51:19 b100_g2 : part de la marge 99.9%, optimum exact 95%, 337 résolutions
+19:51:19 b100_g10 : part de la marge 100.0%, optimum exact 95%, 338 résolutions
+19:51:19 b100_g30 : part de la marge 100.0%, optimum exact 100%, 336 résolutions
+19:52:56 oracle, tour 1 : 80 descentes actives, 3560 résolutions nouvelles
+19:54:17 oracle, tour 2 : 80 descentes actives, 3240 résolutions nouvelles
+19:55:33 oracle, tour 3 : 80 descentes actives, 3160 résolutions nouvelles
+19:56:37 oracle, tour 4 : 80 descentes actives, 3160 résolutions nouvelles
+19:57:39 oracle, tour 5 : 80 descentes actives, 3160 résolutions nouvelles
+19:58:36 oracle, tour 6 : 79 descentes actives, 3121 résolutions nouvelles
+19:59:29 oracle, tour 7 : 77 descentes actives, 3031 résolutions nouvelles
+20:00:16 oracle, tour 8 : 70 descentes actives, 2747 résolutions nouvelles
+20:00:55 oracle, tour 9 : 62 descentes actives, 2408 résolutions nouvelles
+20:01:26 oracle, tour 10 : 51 descentes actives, 1909 résolutions nouvelles
+20:01:43 oracle, tour 11 : 29 descentes actives, 1058 résolutions nouvelles
+20:01:54 oracle, tour 12 : 18 descentes actives, 635 résolutions nouvelles
+20:02:00 oracle, tour 13 : 11 descentes actives, 374 résolutions nouvelles
+20:02:03 oracle, tour 14 : 4 descentes actives, 147 résolutions nouvelles
+20:02:05 oracle, tour 15 : 3 descentes actives, 103 résolutions nouvelles
+20:02:07 oracle, tour 16 : 2 descentes actives, 73 résolutions nouvelles
+20:02:09 oracle, tour 17 : 1 descentes actives, 35 résolutions nouvelles
+20:02:10 oracle, tour 1 : 640 descentes actives, 0 résolutions nouvelles

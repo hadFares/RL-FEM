@@ -1,0 +1,69 @@
+{
+  "_note": "Case du plan 2x2 : récompense de la v2 (Err relatif, beta = 30) avec les réglages PPO de la nuit 1 (entropie 0,1, avantages normalisés sur le lot, G = 8, mini-lots de 32). NUIT_CONFIG=config/v2_ppo_nuit1.json.",
+  "recompense": {
+    "alpha": 1.0,
+    "beta": 30.0,
+    "gamma": 2.0,
+    "delta_K": 5.0,
+    "tau_K": 2.0,
+    "exposant_tps": 1.5,
+    "err_normalise_par_n": true,
+    "seuil_normalise_par_n": false,
+    "err_relatif": true
+  },
+  "ppo": {
+    "B": 16,
+    "G": 8,
+    "epochs": 4,
+    "minibatch": 32,
+    "clip": 0.2,
+    "lr": 0.0003,
+    "entropie": 0.1,
+    "grad_clip": 0.5
+  },
+  "n_range": [
+    3,
+    6
+  ],
+  "graines": {
+    "entrainement": [
+      0,
+      2000
+    ],
+    "calibration": [
+      500000,
+      500030
+    ],
+    "test": [
+      600000,
+      600100
+    ]
+  },
+  "K": 5,
+  "budget": {
+    "n_assemblages_entrainement": 2000,
+    "iterations": 6000,
+    "minutes_entrainement": 100,
+    "jeu": "fixe",
+    "processus": 4
+  },
+  "n_range_calibration": [
+    3,
+    4
+  ],
+  "n_max_exhaustif": 6,
+  "politique": {
+    "cachee": 64,
+    "activation": "ReLU (couches internes), tanh (sortie de upd_k)"
+  },
+  "changements_hyperparametres": [],
+  "dossier_resultats": "results/v2/recompense_v2_ppo_nuit1",
+  "dossier_figures": "figures/v2/recompense_v2_ppo_nuit1",
+  "entrees": "base",
+  "changements_v2": [
+    {
+      "quoi": "recompense.err_relatif = true ; beta = 30 (sans unité) au lieu de beta = 0,1 K^-1",
+      "raison": "Sur 240 tables exhaustives d'entraînement, avec la récompense de la nuit 1 la marge à gagner sur tout G est concentrée (10 % des assemblages en portent 79 %) et le bruit de PPO aussi (39 %), parce que Err en kelvins croît avec l'échauffement ; F n'est que 4,6 % des niveaux optimaux. Avec Err / Delta T_f et beta = 30 : marge relative 0,40, F 16,7 %, G 69,5 %, U 13,8 %, tout G optimal dans 22 % des assemblages, concentration de la marge 0,46 et du bruit 0,25 (results/v2/analyse_recompense_train.json)."
+    }
+  ]
+}

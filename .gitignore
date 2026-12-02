@@ -21,7 +21,10 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Nuit PPO-GNN : état du plan et caches recréés par les scripts
-.nuit/
+# Caches recréés par les scripts
 results/cache/
-results/train.pid
+results/**/train.pid
+
+# v2 : points de reprise des entraînements (inutiles une fois terminés)
+results/v2/**/checkpoint.pt
+results/v2/**/checkpoint.tmp

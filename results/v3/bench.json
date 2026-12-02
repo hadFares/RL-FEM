@@ -1,0 +1,51 @@
+{
+  "empreinte_physique": "7b97fc59b6",
+  "tailles_mm": [
+    1.0,
+    2.0,
+    4.0,
+    8.0,
+    1000.0
+  ],
+  "serie_n12": {
+    "reference": 0.2980939666679963,
+    "uniforme_1": 0.10991191666350157,
+    "uniforme_2": 0.058546333333652,
+    "uniforme_3": 0.04481223333399006,
+    "uniforme_4": 0.04375363333262309,
+    "melangee": 0.12127608166653468,
+    "N_melangee": 1938.8833333333334
+  },
+  "serie_n5": {
+    "reference": 0.2581154999982876,
+    "uniforme_1": 0.08214949999940775,
+    "uniforme_2": 0.04068295000009433,
+    "uniforme_3": 0.038040266666939715,
+    "uniforme_4": 0.027710466668698547,
+    "melangee": 0.09050108666633605,
+    "N_melangee": 1395.35
+  },
+  "debit": {
+    "processus": 7,
+    "resolutions_par_lot": 256,
+    "secondes_par_lot": 8.639942333330206,
+    "resolutions_par_seconde": 29.62982739044817
+  },
+  "debits_autres": [
+    {
+      "processus": 10,
+      "resolutions_par_lot": 256,
+      "secondes_par_lot": 7.252187766663458,
+      "resolutions_par_seconde": 35.29969275985513
+    },
+    {
+      "processus": 12,
+      "resolutions_par_lot": 256,
+      "secondes_par_lot": 8.017689133334594,
+      "resolutions_par_seconde": 31.929399574204798
+    }
+  ],
+  "mise_a_jour_ppo_s": 0.46850350000022445,
+  "iteration_ppo_s": 9.10844583333043,
+  "iterations_ppo_en_4h": 1580.950281035459
+}

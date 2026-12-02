@@ -1,0 +1,91 @@
+{
+  "_note": "Configuration de la v2 (branche v2-recompense-et-entrainement). Mêmes assemblages, mêmes graines et même jeu de test que la nuit 1 ; changements listés dans changements_v2 et justifiés dans docs/rapport_v2.md. Utilisée avec NUIT_CONFIG=config/v2.json.",
+  "recompense": {
+    "alpha": 1.0,
+    "beta": 30.0,
+    "gamma": 2.0,
+    "delta_K": 5.0,
+    "tau_K": 2.0,
+    "exposant_tps": 1.5,
+    "err_normalise_par_n": true,
+    "seuil_normalise_par_n": false,
+    "err_relatif": true
+  },
+  "ppo": {
+    "B": 16,
+    "G": 16,
+    "epochs": 4,
+    "minibatch": 64,
+    "clip": 0.2,
+    "lr": 0.0003,
+    "entropie": 0.2,
+    "grad_clip": 0.5,
+    "normalisation_avantages": "groupe",
+    "eps_avantages": 0.0001
+  },
+  "n_range": [
+    3,
+    6
+  ],
+  "graines": {
+    "entrainement": [
+      0,
+      2000
+    ],
+    "calibration": [
+      500000,
+      500030
+    ],
+    "test": [
+      600000,
+      600100
+    ]
+  },
+  "K": 5,
+  "budget": {
+    "n_assemblages_entrainement": 2000,
+    "iterations": 6000,
+    "minutes_entrainement": 100,
+    "jeu": "fixe",
+    "processus": 7
+  },
+  "n_range_calibration": [
+    3,
+    4
+  ],
+  "n_max_exhaustif": 6,
+  "politique": {
+    "cachee": 64,
+    "activation": "ReLU (couches internes), tanh (sortie de upd_k)"
+  },
+  "changements_hyperparametres": [],
+  "dossier_resultats": "results/v2",
+  "dossier_figures": "figures/v2",
+  "entrees": "base",
+  "changements_v2": [
+    {
+      "quoi": "recompense.err_relatif = true ; beta = 30 (sans unité) au lieu de beta = 0,1 K^-1",
+      "raison": "Sur 240 tables exhaustives d'entraînement, avec la récompense de la nuit 1 la marge à gagner sur tout G est concentrée (10 % des assemblages en portent 79 %) et le bruit de PPO aussi (39 %), parce que Err en kelvins croît avec l'échauffement ; F n'est que 4,6 % des niveaux optimaux. Avec Err / Delta T_f et beta = 30 : marge relative 0,40, F 16,7 %, G 69,5 %, U 13,8 %, tout G optimal dans 22 % des assemblages, concentration de la marge 0,46 et du bruit 0,25 (results/v2/analyse_recompense_train.json)."
+    },
+    {
+      "quoi": "ppo.entropie = 0,2 (bonus sur l'entropie de la loi jointe, comme ND09) au lieu de 0,1",
+      "raison": "Diagnostic par gradient exact sur 200 tables d'entraînement (40 de validation) : sans bonus ou avec 0,05, la politique s'effondre sur tout G en moins de 50 époques même sans aucun bruit (plateau du softmax) ; avec 0,2 elle comble 91 % de la marge sur les assemblages vus et 58 à 68 % sur les non vus (2 graines) ; 0,5 : 61 %."
+    },
+    {
+      "quoi": "ppo.normalisation_avantages = groupe (chaque assemblage divisé par l'écart-type de ses tirages), eps 1e-4",
+      "raison": "Avec la normalisation sur le lot, le poids d'un assemblage dans le gradient est proportionnel à l'étalement de ses récompenses ; 10 % des assemblages portent 39 % du bruit avec la récompense de la nuit 1 (25 % avec Err relatif). Sans effet net en gradient exact (53 % contre 58-68 %), gardée pour PPO où le bruit d'échantillonnage existe."
+    },
+    {
+      "quoi": "ppo.G = 16 (au lieu de 8), minibatch = 64",
+      "raison": "Moins de bruit dans la ligne de base leave-one-out et dans l'attribution du mérite par plaque (signal par plaque s_i / sigma médian ~0,17 à 0,23 sous une politique non informée) ; même nombre de mises à jour par itération (4 passes x 4 mini-lots)."
+    },
+    {
+      "quoi": "entrees = base (19 grandeurs de la nuit 1) ; les 2 grandeurs d'une résolution tout U ont été essayées puis écartées",
+      "raison": "Gradient exact : avec les grandeurs tout U, 45-51 % de la marge sur les assemblages non vus contre 58-68 % sans ; imitation de l'optimum : 25 % contre 54 %. Elles n'aident pas et coûtent une résolution."
+    },
+    {
+      "quoi": "budget : 6 000 itérations, 100 min",
+      "raison": "Une itération coûte ~2 fois plus (G = 16) ; même ordre de durée que la nuit 1 (29 min pour 5 000 itérations)."
+    }
+  ]
+}

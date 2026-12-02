@@ -1,0 +1,202 @@
+[
+  {
+    "beta": 0.1,
+    "err": "K",
+    "r_optimum": -0.04698381573580591,
+    "r_tout_F": -1.0,
+    "r_tout_G": -0.07340752371801519,
+    "r_tout_U": -0.43112645427308655,
+    "meilleure_uniforme": "tout_G",
+    "marge": 0.026423707982209284,
+    "marge_relative": 0.35995912467654256,
+    "part_tout_G_optimal": 0.18333333333333332,
+    "niveaux_optimaux": {
+      "F": 0.04607046070460705,
+      "G": 0.6287262872628726,
+      "U": 0.3252032520325203
+    },
+    "concentration_marge_top10": 0.7928297432601146,
+    "signal_par_plaque_median": 0.22860287490284717,
+    "poids_bruit_top10": 0.3934049582702041
+  },
+  {
+    "beta": 0.3,
+    "err": "K",
+    "r_optimum": -0.07772572504844738,
+    "r_tout_F": -1.0,
+    "r_tout_G": -0.13474739378528006,
+    "r_tout_U": -0.9106541530381123,
+    "meilleure_uniforme": "tout_G",
+    "marge": 0.05702166873683268,
+    "marge_relative": 0.42317455748121335,
+    "part_tout_G_optimal": 0.2875,
+    "niveaux_optimaux": {
+      "F": 0.08581752484191509,
+      "G": 0.6955736224028907,
+      "U": 0.2186088527551942
+    },
+    "concentration_marge_top10": 0.7500546353849142,
+    "signal_par_plaque_median": 0.22363735047559824,
+    "poids_bruit_top10": 0.44712920439345166
+  },
+  {
+    "beta": 1.0,
+    "err": "K",
+    "r_optimum": -0.14421035742236435,
+    "r_tout_F": -1.0,
+    "r_tout_G": -0.34943693902070716,
+    "r_tout_U": -2.5890010987157024,
+    "meilleure_uniforme": "tout_G",
+    "marge": 0.2052265815983428,
+    "marge_relative": 0.587306488471104,
+    "part_tout_G_optimal": 0.26666666666666666,
+    "niveaux_optimaux": {
+      "F": 0.15537488708220415,
+      "G": 0.7028003613369467,
+      "U": 0.14182475158084915
+    },
+    "concentration_marge_top10": 0.6467155377148018,
+    "signal_par_plaque_median": 0.18866140770830842,
+    "poids_bruit_top10": 0.4891261852664927
+  },
+  {
+    "beta": 3.0,
+    "err": "K",
+    "r_optimum": -0.23583760359622208,
+    "r_tout_F": -1.0,
+    "r_tout_G": -0.962835639693356,
+    "r_tout_U": -7.384278086365958,
+    "meilleure_uniforme": "tout_G",
+    "marge": 0.7269980360971339,
+    "marge_relative": 0.7550593332094233,
+    "part_tout_G_optimal": 0.14583333333333334,
+    "niveaux_optimaux": {
+      "F": 0.25745257452574527,
+      "G": 0.6449864498644986,
+      "U": 0.0975609756097561
+    },
+    "concentration_marge_top10": 0.5878030096457478,
+    "signal_par_plaque_median": 0.16346419401458398,
+    "poids_bruit_top10": 0.5099847827358995
+  },
+  {
+    "beta": 3.0,
+    "err": "relatif",
+    "r_optimum": -0.04476386579619635,
+    "r_tout_F": -1.0,
+    "r_tout_G": -0.0628217978350725,
+    "r_tout_U": -0.3653040051617389,
+    "meilleure_uniforme": "tout_G",
+    "marge": 0.018057932038876155,
+    "marge_relative": 0.2874469158982692,
+    "part_tout_G_optimal": 0.25833333333333336,
+    "niveaux_optimaux": {
+      "F": 0.036133694670280034,
+      "G": 0.6865401987353207,
+      "U": 0.27732610659439927
+    },
+    "concentration_marge_top10": 0.800754480649773,
+    "signal_par_plaque_median": 0.2602793034471293,
+    "poids_bruit_top10": 0.34366357296399447
+  },
+  {
+    "beta": 10.0,
+    "err": "relatif",
+    "r_optimum": -0.07889302437238431,
+    "r_tout_F": -1.0,
+    "r_tout_G": -0.10968495252001524,
+    "r_tout_U": -0.771167272461124,
+    "meilleure_uniforme": "tout_G",
+    "marge": 0.030791928147630935,
+    "marge_relative": 0.28073065119859575,
+    "part_tout_G_optimal": 0.3541666666666667,
+    "niveaux_optimaux": {
+      "F": 0.08491418247515808,
+      "G": 0.7190605239385727,
+      "U": 0.1960252935862692
+    },
+    "concentration_marge_top10": 0.6772911497658485,
+    "signal_par_plaque_median": 0.22951301751958303,
+    "poids_bruit_top10": 0.2976903240251023
+  },
+  {
+    "beta": 20.0,
+    "err": "relatif",
+    "r_optimum": -0.11552906983670688,
+    "r_tout_F": -1.0,
+    "r_tout_G": -0.17663231635564774,
+    "r_tout_U": -1.3509719400316742,
+    "meilleure_uniforme": "tout_G",
+    "marge": 0.06110324651894087,
+    "marge_relative": 0.3459346951885632,
+    "part_tout_G_optimal": 0.2875,
+    "niveaux_optimaux": {
+      "F": 0.13279132791327913,
+      "G": 0.7082204155374887,
+      "U": 0.15898825654923215
+    },
+    "concentration_marge_top10": 0.532893048529113,
+    "signal_par_plaque_median": 0.18655090086217674,
+    "poids_bruit_top10": 0.26172195479494226
+  },
+  {
+    "beta": 30.0,
+    "err": "relatif",
+    "r_optimum": -0.1459529027129655,
+    "r_tout_F": -1.0,
+    "r_tout_G": -0.24357968019128026,
+    "r_tout_U": -1.9307766076022246,
+    "meilleure_uniforme": "tout_G",
+    "marge": 0.09762677747831475,
+    "marge_relative": 0.4008001710226797,
+    "part_tout_G_optimal": 0.21666666666666667,
+    "niveaux_optimaux": {
+      "F": 0.16711833785004518,
+      "G": 0.6946702800361337,
+      "U": 0.13821138211382114
+    },
+    "concentration_marge_top10": 0.46167450570122437,
+    "signal_par_plaque_median": 0.17382455197468938,
+    "poids_bruit_top10": 0.24768952135990183
+  },
+  {
+    "beta": 50.0,
+    "err": "relatif",
+    "r_optimum": -0.1929204291369003,
+    "r_tout_F": -1.0,
+    "r_tout_G": -0.3774744078625452,
+    "r_tout_U": -3.0903859427433247,
+    "meilleure_uniforme": "tout_G",
+    "marge": 0.1845539787256449,
+    "marge_relative": 0.4889178574269041,
+    "part_tout_G_optimal": 0.12916666666666668,
+    "niveaux_optimaux": {
+      "F": 0.22493224932249323,
+      "G": 0.6612466124661247,
+      "U": 0.11382113821138211
+    },
+    "concentration_marge_top10": 0.38422957089973986,
+    "signal_par_plaque_median": 0.16148084691217365,
+    "poids_bruit_top10": 0.2361117751123165
+  },
+  {
+    "beta": 100.0,
+    "err": "relatif",
+    "r_optimum": -0.2729367186581133,
+    "r_tout_F": -1.0,
+    "r_tout_G": -0.7122112270407077,
+    "r_tout_U": -5.9894092805960755,
+    "meilleure_uniforme": "tout_G",
+    "marge": 0.43927450838259446,
+    "marge_relative": 0.6167756021030639,
+    "part_tout_G_optimal": 0.05416666666666667,
+    "niveaux_optimaux": {
+      "F": 0.2908762420957543,
+      "G": 0.6169828364950316,
+      "U": 0.0921409214092141
+    },
+    "concentration_marge_top10": 0.32080758061754366,
+    "signal_par_plaque_median": 0.14885951229288533,
+    "poids_bruit_top10": 0.22875820853394185
+  }
+]
