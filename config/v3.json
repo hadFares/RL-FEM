@@ -95,7 +95,8 @@
   },
   "budget": {
     "iterations": 6000,
-    "minutes_entrainement": 240,
+    "minutes_entrainement": 145,
+    "_minutes_entrainement": "240 dans le plan ; 120 (ND06) : tout doit être terminé dans 3 à 4 h (demande de Fares) ; 145 (ND11) : 25 min de plus pour la troisième politique, après une relance en trop",
     "tranche_minutes": 60,
     "processus": 10,
     "_processus": "7 dans la mesure de T4 ; 10 pour les calculs (ND02) : 35,3 résolutions/s contre 29,6"

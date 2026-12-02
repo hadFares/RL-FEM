@@ -28,3 +28,8 @@ results/**/train.pid
 # v2 : points de reprise des entraînements (inutiles une fois terminés)
 results/v2/**/checkpoint.pt
 results/v2/**/checkpoint.tmp
+
+# v3 : points de reprise de l'entraînement
+results/v3/**/checkpoint.pt
+results/v3/**/checkpoint.tmp
+results/v3/**/model.tmp

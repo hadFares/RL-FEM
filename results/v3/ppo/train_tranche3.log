@@ -1,0 +1,56 @@
+meilleur uniforme (niveau 1) sur le suivi : r = -0.2636 ; niveaux surveillés [1, 2, 3, 4]
+it   100 | r -0.4827 | r_det(50) -0.3620 (unif -0.2636) | tps 0.0631 err 0.0038 seuil 0.0127 | H 1.157 | niveaux 0.04/0.31/0.42/0.21/0.03 | nouvelles 128 | 1.8 s | 121.6 min
+it   200 | r -0.2816 | r_det(50) -0.3620 (unif -0.2636) | tps 0.0626 err 0.0052 seuil 0.0056 | H 1.260 | niveaux 0.01/0.31/0.47/0.19/0.01 | nouvelles 128 | 1.9 s | 124.6 min
+it   300 | r -0.2272 | r_det(50) -0.3620 (unif -0.2636) | tps 0.0517 err 0.0039 seuil 0.0046 | H 1.074 | niveaux 0.03/0.30/0.42/0.23/0.03 | nouvelles 128 | 1.7 s | 127.7 min
+it   400 | r -0.4005 | r_det(50) -0.3620 (unif -0.2636) | tps 0.0644 err 0.0039 seuil 0.0099 | H 1.131 | niveaux 0.02/0.30/0.45/0.21/0.02 | nouvelles 128 | 1.8 s | 130.6 min
+it   500 | r -0.3764 | r_det(50) -0.3620 (unif -0.2636) | tps 0.0594 err 0.0038 seuil 0.0093 | H 1.133 | niveaux 0.01/0.33/0.43/0.20/0.02 | nouvelles 128 | 1.7 s | 133.6 min
+it   600 | r -0.2927 | r_det(50) -0.3620 (unif -0.2636) | tps 0.0555 err 0.0043 seuil 0.0065 | H 1.178 | niveaux 0.01/0.31/0.47/0.20/0.02 | nouvelles 128 | 1.7 s | 136.5 min
+it   700 | r -0.5589 | r_det(50) -0.3620 (unif -0.2636) | tps 0.0595 err 0.0039 seuil 0.0153 | H 1.162 | niveaux 0.01/0.30/0.46/0.21/0.02 | nouvelles 128 | 1.8 s | 139.4 min
+it   800 | r -0.4806 | r_det(50) -0.3620 (unif -0.2636) | tps 0.0653 err 0.0036 seuil 0.0126 | H 1.120 | niveaux 0.01/0.33/0.44/0.21/0.02 | nouvelles 128 | 1.8 s | 142.4 min
+Terminé : {
+  "iterations": 891,
+  "minutes": 145.27342605988184,
+  "arret": "budget",
+  "relances": 2,
+  "changements": [
+    {
+      "relance": 1,
+      "raison": "pas d'apprentissage",
+      "apres_iterations": 1500,
+      "minutes": 72.66705152193705,
+      "avant": {
+        "lr": 0.0003,
+        "entropie": 0.1365
+      },
+      "apres": {
+        "lr": 0.001
+      }
+    },
+    {
+      "relance": 2,
+      "raison": "pas d'apprentissage",
+      "apres_iterations": 1500,
+      "minutes": 117.69649412234624,
+      "avant": {
+        "lr": 0.001,
+        "entropie": 0.1365
+      },
+      "apres": {
+        "lr": 0.001
+      }
+    }
+  ],
+  "r_politique_suivi": -0.3618361479826355,
+  "r_aleatoire_suivi": -0.8405106562894656,
+  "r_meilleur_uniforme_suivi": -0.26362066921115096,
+  "meilleur_que_aleatoire": true,
+  "meilleur_que_uniforme": false,
+  "entropie_fin": 1.0494426488876343,
+  "n_suivi": 50,
+  "tirages_aleatoires_par_assemblage": 16,
+  "G": 8,
+  "lr": 0.001,
+  "entropie": 0.1365,
+  "graine": 0,
+  "sans_graphe": false
+}

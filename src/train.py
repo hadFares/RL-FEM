@@ -280,7 +280,8 @@ def main():
                       f"nouvelles {avg['nouvelles_resolutions']:.0f} | {row['duree_s']:.1f} s | "
                       f"{row['minutes_cumulees']:.1f} min", flush=True)
                 recent = []
-                if state["iteration"] == NO_LEARNING_AT and r_det <= r_best_uniform:
+                # une seule fois : la relance passe lr à 1e-3, la refaire ne changerait rien (ND11)
+                if state["iteration"] == NO_LEARNING_AT and r_det <= r_best_uniform and p["lr"] != 1e-3:
                     relaunch = ("pas d'apprentissage", {"lr": 1e-3})
             collapsed = [lv for lv in watched if state["sous_1pc"][str(lv)] >= COLLAPSE_ITERS]
             if collapsed and relaunch is None:
