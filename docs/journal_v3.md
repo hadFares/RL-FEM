@@ -352,3 +352,28 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
   niveau 1 pour 71 assemblages, niveau 3 pour 17, niveau 2 pour 12.
 - Sorties : `results/v3/oracle_test.json` (action, r, départ gagnant de chaque assemblage),
   `results/v3/oracle_test.log`. Les termes sont dans le cache, relus par T11.
+
+## T9. Imitation de l'oracle (version réduite, ND07)
+
+- Faute de temps (ND07), pas d'oracle sur 350 assemblages d'entraînement (~700 000 résolutions,
+  ~4 h). `src/imitation.py --source calibration` reprend les 50 assemblages de calibration de T7,
+  dont l'action de l'oracle aux poids gelés est déjà dans `results/v3/calibration.json` : 35 pour
+  l'apprentissage, 5 pour l'arrêt précoce (entropie croisée de validation), 10 tenus à l'écart.
+  Mêmes entrées, même GNN (K = 11, 64 neurones), normalisation sur les 2 000 assemblages
+  d'entraînement ; Adam, lr 1e-3, lots de 16, patience 40 époques. Durée : ~1 min de calcul.
+  Le mode complet (`--source entrainement`, avec `--depart-unique` pour des cibles 5 fois moins
+  chères) est dans le code mais n'a pas été lancé.
+- 📏 Résultats (`results/v3/imitation/imitation.json`) :
+
+  | | perte de validation (ln 5 = 1,61) | part de la marge, 10 tenus à l'écart | plaques égales à l'oracle | assemblages égaux à l'oracle |
+  |---|---|---|---|---|
+  | avec graphe | 1,43 (époque 12 sur 53) | **−652 %** (r = −1,45) | 30 % | 0 / 10 |
+  | sans graphe | 1,34 (époque 82 sur 123) | **−94 %** (r = −0,45) | 33 % | 0 / 10 |
+
+  Sur leurs propres assemblages d'apprentissage : −266 % et −66 % de la marge.
+- Lecture : avec 35 exemples, le réseau n'apprend presque rien (perte à peine sous celle de la loi
+  uniforme), et l'argmax d'une loi presque plate place le niveau 0 sur quelques plaques, ce qui
+  fait exploser Tps. Cette version réduite **ne donne ni référence supervisée ni plafond de
+  représentation** ; elle ne permet aucune conclusion sur les entrées ou sur le graphe (en v2,
+  200 exemples suffisaient pour 54 % de la marge). La règle « < 30 % → revoir les entrées » n'est
+  pas appliquée (ND07). Les deux modèles sont gardés et évalués sur le test en T11.
