@@ -1,0 +1,27 @@
+{
+ "graines": [
+  500000,
+  500099
+ ],
+ "assemblages": 100,
+ "critere": "r effectif moyen",
+ "r_effectif_moyen": {
+  "uniforme|4 mm": -0.1683934583510592,
+  "uniforme|2 mm": -0.19018476195139666,
+  "planificateur|8 mm|5": -0.30045511610553083,
+  "planificateur|8 mm|10": -0.313929121865256,
+  "uniforme|8 mm": -0.36059390852480094,
+  "planificateur|8 mm|20": -0.41292962327725635,
+  "planificateur|un nœud|40": -0.6483217273833121,
+  "planificateur|un nœud|20": -0.6822704416939236,
+  "planificateur|un nœud|10": -0.8447682573156439,
+  "planificateur|un nœud|5": -0.9229052258122197,
+  "planificateur|8 mm|40": -0.9423843056143194,
+  "uniforme|un nœud": -1.2659937073146277
+ },
+ "meilleur_planificateur": {
+  "depart": "8 mm",
+  "budget": 5
+ },
+ "meilleur_uniforme": "4 mm"
+}
