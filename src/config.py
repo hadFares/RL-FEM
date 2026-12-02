@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / "config" / "v3.json"
 
 # À changer dès que le maillage, le solveur ou le calcul des termes changent de sens
-SOLVER_VERSION = "v3.0"
+SOLVER_VERSION = "v3.1"   # v3.1 : maillage sans lissage final (T4)
 
 
 def config_path() -> Path:

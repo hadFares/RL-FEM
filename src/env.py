@@ -41,13 +41,17 @@ logging.getLogger("skfem").setLevel(logging.ERROR)
 
 @dataclass
 class Solution:
-    """Champ P1 calculé pour une action : nœuds [mm], triangles, T [°C], nœuds de chaque plaque."""
+    """Champ P1 calculé pour une action : nœuds [mm], triangles, T [°C]."""
 
     nodes: np.ndarray
     triangles: np.ndarray
     piece: np.ndarray
     T: np.ndarray
-    piece_nodes: list[np.ndarray]
+
+    @property
+    def piece_nodes(self) -> list[np.ndarray]:
+        """Nœuds de chaque plaque (calculés à la demande : inutiles pour les termes bruts)."""
+        return [np.unique(self.triangles[self.piece == i]) for i in range(int(self.piece.max()) + 1)]
 
 
 def solve_levels(assembly: Assembly, levels, sizes=None) -> Solution:
@@ -55,9 +59,7 @@ def solve_levels(assembly: Assembly, levels, sizes=None) -> Solution:
     levels = [int(lv) for lv in levels]
     mesh = build_mesh(assembly, levels, sizes)
     problem = assemble_heat(assembly, mesh)
-    T = solve(problem.A, problem.b)
-    piece_nodes = [np.unique(mesh.triangles[mesh.piece == i]) for i in range(len(assembly.plates))]
-    return Solution(mesh.nodes, mesh.triangles, mesh.piece, T, piece_nodes)
+    return Solution(mesh.nodes, mesh.triangles, mesh.piece, solve(problem.A, problem.b))
 
 
 @dataclass

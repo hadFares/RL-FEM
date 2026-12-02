@@ -8,6 +8,7 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
 
 | id | tâche | écart | raison, mesure |
 |---|---|---|---|
+| ND01 | T4 | PPO : G = 8 tirages par assemblage au lieu de 16 (mini-lots de 64 gardés) | règle de T4 : 1 581 itérations en 4 h avec G = 16 (9,1 s par itération, 7 processus, politique uniforme) ; avec G = 8, ~4,6 s, ~3 100 itérations |
 
 ## T0. Préalables (1er décembre 2026)
 
@@ -151,3 +152,51 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
   12 ms).
 - `uv run pytest -q` : 64 réussis (125 s ; tests du générateur : 5 réussis, 32 s, dont ~27 s pour
   générer les 2 100 assemblages de la fixture).
+
+## T4. Mesure des coûts
+
+- `scripts/bench.py` réécrit → `results/v3/bench.json`. Assemblages de mesure : graines
+  9 000 000 et suivantes (hors des plages v3), 6 assemblages × (une référence, chaque niveau
+  uniforme, 10 actions mélangées) à n = 12 et à n = 5 ; débit sur des lots de 16 assemblages ×
+  16 actions mélangées (une itération PPO à politique uniforme), références déjà sur disque.
+- Le profil d'une résolution (n = 12, actions mélangées) montrait Gmsh `generate` à 57 % du temps.
+  Deux changements, sans effet sur la physique :
+  - **Gmsh sans lissage final** (`Mesh.Smoothing = 0`) : maillage 35 % plus rapide, même nombre
+    de nœuds, qualité moyenne des triangles 0,968 au lieu de 0,975 (4 assemblages × 6 actions).
+    Delaunay (5) + sans lissage serait 2 fois plus rapide mais donne 9 % de nœuds en plus et une
+    qualité de 0,911 : écarté. `SOLVER_VERSION` passe à v3.1 (nouvelle empreinte des caches).
+  - les nœuds de chaque plaque du maillage grossier ne sont plus calculés (inutiles pour les
+    termes ; ~10 ms par résolution).
+- Mesures après ces changements (moyennes, un processus) :
+
+  | | n = 12 | n = 5 |
+  |---|---|---|
+  | référence fine | 0,30 s | 0,26 s |
+  | tout niveau 1 / 2 / 3 / 4 | 0,110 / 0,059 / 0,045 / 0,044 s | 0,082 / 0,041 / 0,038 / 0,028 s |
+  | action mélangée (N moyen) | 0,121 s (1 939 nœuds) | 0,091 s (1 395) |
+
+  Avant : référence 0,59 s, action mélangée 0,197 s à n = 12.
+- Débit en parallèle (actions mélangées, n = 10–12) : **29,6 résolutions/s avec 7 processus**
+  (35,3 avec 10, 31,9 avec 12, pour information ; 20,1 avec 7 avant les changements). Le gain du
+  parallélisme est ~3,6 pour 7 processus (6 cœurs physiques, portable).
+- Mise à jour PPO seule (GNN K = 11, 64 neurones, B = 16, G = 16, 4 passes, mini-lots de 64,
+  un fil) : 0,47 s.
+- **Règle sur G** : une itération à G = 16 coûte 256 / 29,6 + 0,47 = 9,1 s, soit **1 581
+  itérations en 4 h < 2 000** → **G passe à 8 (ND01)**. Les mini-lots restent à 64 (2 par passe) :
+  la règle ne change que G. Itération à G = 8 : ~4,3 + ~0,25 = ~4,6 s, ~3 100 itérations en 4 h
+  (les tirages deviennent moins chers si la politique se concentre sur des niveaux grossiers).
+- 📏 Projections (débit 29,6 /s pour n = 10–12, ~40 /s pour n = 5 ; oracle supposé à ~1 000
+  résolutions nouvelles par assemblage et par réglage de poids, à mesurer en T5) :
+
+  | étape | volume | durée projetée |
+  |---|---|---|
+  | T5, validation de l'oracle | 20 × 3 125 actions à n = 5 | ~26 min |
+  | T7, par tour | 100 références ; oracle 50 assemblages × 9 réglages (~270 000 résolutions si 40 % sont partagées entre réglages) ; H1 et H2 (~12 000) | ~2,6 h |
+  | T8 | 2 100 références ; oracle sur 100 assemblages de test (~100 000) | ~1 h |
+  | T9 | oracle sur 350 assemblages (~350 000) | ~3,3 h (budget 1 h 30 : à revoir en T5) |
+  | T10 | G = 8 : ~4,6 s par itération | 4 h (budget atteint vers ~3 100 itérations) |
+  | T11 | départs GNN de l'oracle (~30 000), aléatoire (6 400), H1, H2 | ~20 min |
+
+  L'oracle est le poste critique : T5 mesure son coût réel et cherche à le réduire sans changer
+  sa définition (arrêt d'une descente qui rejoint le chemin d'une autre, cache partagé).
+- `uv run pytest -q` : 64 réussis (119 s).

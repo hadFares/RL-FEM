@@ -40,7 +40,7 @@ def test_interpolation_egale_probes(asm):
     m = build_mesh(asm, [2] * 3, SIZES)
     p = assemble_heat(asm, m)
     T = solve(p.A, p.b)
-    sol = env.Solution(m.nodes, m.triangles, m.piece, T, [np.unique(m.triangles[m.piece == i]) for i in range(3)])
+    sol = env.Solution(m.nodes, m.triangles, m.piece, T)
     expected = p.basis.probes(ref.nodes.T * LENGTH_UNIT) @ T
     np.testing.assert_allclose(env.interpolate_on(sol, ref), expected, rtol=1e-10)
 

@@ -124,6 +124,9 @@ def _set_sizes(surfaces: list[int], plate_sizes: list[float]) -> None:
     gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 0)
     gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
     gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
+    # Sans lissage final : maillage 35 % plus rapide, mêmes nœuds en nombre, qualité moyenne
+    # des triangles 0,968 au lieu de 0,975 (mesure de T4)
+    gmsh.option.setNumber("Mesh.Smoothing", 0)
 
 
 def _extract(surfaces: list[int]) -> Mesh:

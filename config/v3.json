@@ -29,7 +29,8 @@
   },
   "ppo": {
     "B": 16,
-    "G": 16,
+    "G": 8,
+    "_G": "16 dans le plan ; 8 par la règle de T4 (ND01) : 1 581 itérations en 4 h avec G = 16 et 7 processus",
     "epochs": 4,
     "minibatch": 64,
     "clip": 0.2,
