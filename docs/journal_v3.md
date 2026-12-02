@@ -10,6 +10,8 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
 |---|---|---|---|
 | ND01 | T4 | PPO : G = 8 tirages par assemblage au lieu de 16 (mini-lots de 64 gardés) | règle de T4 : 1 581 itérations en 4 h avec G = 16 (9,1 s par itération, 7 processus, politique uniforme) ; avec G = 8, ~4,6 s, ~3 100 itérations |
 | ND02 | T5 | 10 processus de calcul au lieu de 7 (la règle sur G reste jugée à 7 ; à 10, G = 16 donnerait encore moins de 2 000 itérations en 4 h) | oracle 3 fois plus cher que prévu (2 000 résolutions par oracle à n = 12) ; débit mesuré en T4 : 35,3 résolutions/s avec 10 processus, 29,6 avec 7, 31,9 avec 12 |
+| ND03 | T7 | plausibilité : ΔT_crit tiré dans [15, 40] K au lieu de [15, 60] K (un seul ajustement, la plage de puissance est gardée) | au départ, 19,0 % des composants dépassent (20 % requis) et 9,3 % sont à moins de 5 K (15 % requis) ; aucune mise à l'échelle de la puissance (0,2 à 5 fois) ne satisfait les trois critères : la part à 5 K plafonne à 15,2 % (facteur 2,15), où le 95e centile de ΔT_f vaut 233 K (> 200) ; après ajustement (recalculé) : 28,7 % et 15,05 % |
+| ND04 | T6 | densité de puissance maximale et indicateur de danger P/(2 h̄ A ΔT_crit,min) passés en log1p | valeurs brutes très étalées (densités de 500 à 750 000 W/m²) ; transformation monotone, 0 reste 0 sans composant |
 
 ## T0. Préalables (1er décembre 2026)
 
@@ -251,3 +253,25 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
   récompense aléatoire → points finaux égaux à une descente écrite directement, optima locaux, le
   meilleur gardé ; départ supplémentaire utilisé ; grille de poids ; règles H1 et H2 ; tirages
   aléatoires reproductibles ; ✔ critères de validation relus dans le fichier de résultats.
+
+## T6. Entrées de la GNN
+
+- `src/graph.py` : supprimés « source », « log1p_q », « puissance_W » et les globales liées
+  (log h, ΔT_crit unique, danger global). 24 grandeurs, aucune ne demande de résolution :
+  - par plaque (19) : géométrie et contacts (7), matériau (log k, e, log ke) ; nombre de
+    composants, puissance totale, puissance maximale, log1p de la densité de puissance maximale ;
+    log du h moyen sur la plaque (grille 8 × 8) et position moyenne dans l'écoulement
+    s(centre) / 100 mm ; log du Biot local avec ce h moyen ; plus petit ΔT_crit,j de ses
+    composants et log1p de l'indicateur de danger P_plaque / (2 h̄ aire ΔT_crit,min), tous deux 0
+    sans composant (ND04 pour les log1p) ;
+  - globales (5) : n, puissance totale, nombre de composants, log h0, s0.
+  « Plus petite marge au seuil de ses composants » est lue comme le plus petit
+  ΔT_crit,j = T_crit,j − T_∞ : c'est la marge connue sans résolution.
+- Vérifications :
+  - ✔ pas de NaN ni d'infini sur les 2 000 assemblages d'entraînement
+    (`tests/test_graph.py::test_entrees_finies_sur_le_jeu_d_entrainement`) ;
+  - ✔ équivariance conservée (`tests/acceptance/test_graph_policy.py` : grandeurs indépendantes
+    de la numérotation, composants renumérotés avec leur plaque ; P permutée comme les plaques ;
+    blocs diagonaux) ;
+  - grandeurs recalculées à la main (Biot, puissances, danger, ΔT_crit minimal) ; h moyen à 2e-3
+    près d'une grille 200 × 200.
