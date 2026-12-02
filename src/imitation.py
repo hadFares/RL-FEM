@@ -12,6 +12,8 @@ où l'argmax égale l'oracle, sur les assemblages tenus à l'écart et sur ceux 
 
 Lancer avec : uv run python src/imitation.py [--n 350] [--depart-unique auto] [--processus 10]
           ou     uv run python src/imitation.py --source calibration   (version réduite, ND07)
+Le mode complet n'a jamais été lancé : il est remplacé par src/imitation_complete.py (cibles
+gardées sur disque, coûts par plaque, courbe d'apprentissage).
 Écrit results/v3/imitation/ : model.pt, model_sans_graphe.pt, imitation.json.
 """
 

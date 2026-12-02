@@ -147,6 +147,21 @@ def neighbors(action: tuple, L: int) -> list[tuple]:
     return [action[:i] + (other,) + action[i + 1:] for i, lv in enumerate(action) for other in range(L) if other != lv]
 
 
+def plate_costs(ev: Evaluator, k: str, action, rc: dict) -> np.ndarray:
+    """Coût de chaque niveau pour chaque plaque, les autres plaques gardant leur niveau :
+    C[l, i] = r(action) - r(action avec la plaque i au niveau l), de forme (L, n), nul au niveau
+    de `action`. Au point final d'une descente, ces voisins sont déjà dans le cache et C >= 0."""
+    action = tuple(int(v) for v in action)
+    nbs = neighbors(action, ev.L)
+    ev.ensure((k, a) for a in nbs)
+    r0 = ev.rewards(k, [action], rc)[0]
+    C = np.zeros((ev.L, len(action)))
+    for a, r in zip(nbs, ev.rewards(k, nbs, rc)):
+        i = next(j for j, (x, y) in enumerate(zip(a, action)) if x != y)
+        C[a[i], i] = r0 - r
+    return C
+
+
 def run_oracle(ev: Evaluator, keys, settings: dict, extra_starts: dict | None = None, log=None,
                uniform_starts=None) -> dict:
     """Oracle multi-départs pour chaque assemblage (clé) et chaque réglage de poids.

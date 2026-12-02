@@ -190,6 +190,7 @@ def main():
     ap.add_argument("--ppo", default="results/v3/ppo", help="dossier de l'entraînement PPO évalué")
     ap.add_argument("--imitation", default="results/v3/imitation")
     ap.add_argument("--sortie", default=None, help="fichier de résultats (défaut : results/v3/eval.json)")
+    ap.add_argument("--figures", default=None, help="dossier des figures (défaut : figures/v3)")
     ap.add_argument("--departs", default=None, help="départs uniformes de l'oracle, ex. 1,2,3 (ND09)")
     ap.add_argument("--aleatoire", type=int, default=baselines.N_RANDOM, help="tirages de la politique aléatoire")
     args = ap.parse_args()
@@ -263,7 +264,7 @@ def main():
     }
     path = ROOT / args.sortie if args.sortie else results_dir(cfg) / "eval.json"
     path.write_text(json.dumps(out, indent=2), encoding="utf-8")
-    figures = figures_dir(cfg)
+    figures = ROOT / args.figures if args.figures else figures_dir(cfg)
     figures.mkdir(parents=True, exist_ok=True)
     plot_error_cost(results, figures, best, L)
     plot_levels(results, figures, ["oracle", "gnn_ppo", "gnn_imitation", "H2", "meilleur_uniforme"], L)
