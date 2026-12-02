@@ -63,7 +63,33 @@ meilleur niveau (`src/imitation_complete.py cibles --un-pas`). 92 175 résolutio
 
 ## 4. Pré-entraînement (T5, G2)
 
-*(à compléter)*
+`src/imitation_complete.py apprentissage`, réseau résiduel K = 3, 1 950 assemblages d'apprentissage
+(graines 50 à 1 999), arrêt précoce sur le r de l'argmax des graines 0 à 49 ; tenus à l'écart : les
+50 assemblages de calibration, comparés à l'oracle complet (`results/v3/professeur_un_pas/imitation.json`).
+
+| | r (calibration) | part de la marge |
+|---|---|---|
+| oracle | −0,098 | 100 % |
+| perte dure | −0,155 | 69 % |
+| **perte douce:0.003 (retenue : meilleur r sur les graines d'arrêt)** | **−0,182** | **53 %** |
+| perte regret | −0,230 | 27 % |
+| douce:0.003, sans graphe | −0,210 | 38 % |
+| H2 / H1 (réglés sur ces assemblages) | −0,233 / −0,235 | 26 % / 24 % |
+| meilleur uniforme (tout à 2 mm) | −0,279 | 0 % |
+
+- **G2 réussi** (≥ 50 %), de justesse. La perte est choisie par la règle écrite à l'avance (r sur les
+  graines d'arrêt), pas sur la calibration ; avec 50 assemblages de chaque côté, l'écart entre dure
+  (69 %) et douce (53 %) est dans le bruit.
+- Écarts appariés sur la calibration : +0,096 ± 0,021 contre le meilleur uniforme (43 mieux,
+  7 moins bien), +0,053 ± 0,026 contre H1, +0,050 ± 0,026 contre H2, +0,028 ± 0,034 contre la
+  version sans graphe.
+- Courbe d'apprentissage : 32 / 31 / 43 / 53 % de la marge pour 250 / 500 / 1 000 / 1 950
+  assemblages : elle monte encore, plus de cibles aideraient.
+- Chaque apprentissage prend 0,3 à 1,6 min ; l'arrêt précoce choisit des époques très tôt (5 à 45),
+  signe que le r sur 50 assemblages d'arrêt est bruité.
+- En sortie, le modèle distingue les plaques : P(niveau <= 1) vaut 0,35 avec composant et 0,13
+  sans ; dispersion entre plaques 0,76 en dernière couche (0,52 pour l'ancien réseau, et due au
+  seul contact total).
 
 ## 5. PPO : réglage fin depuis le professeur (T6) et de zéro avec le réseau réparé (T7)
 
