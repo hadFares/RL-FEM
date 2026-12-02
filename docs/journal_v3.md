@@ -127,3 +127,27 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
   niveau 1 0,17–0,21 s ; niveau 2 0,08–0,09 s ; niveaux 3–4 0,05–0,07 s ; actions mélangées
   0,07–0,30 s.
 - `uv run pytest -q` : 59 réussis (89 s).
+
+## T3. Générateur v3
+
+- Le générateur lui-même est écrit en T2 (voir plus haut) : géométrie v2 inchangée (domaine
+  100 × 100 mm, côtés ≥ 10 mm, contacts ≥ 5 mm), n dans [10, 12], catalogue de matériaux v2 ;
+  T_∞ ; composants (nombre, côtés entiers, puissance log-uniforme, plaque non isolante tirée au
+  hasard, à ≥ 1 mm des bords, sans chevauchement) ; ΔT_crit par composant ; écoulement (angle,
+  h0, s0). Ordre des tirages : géométrie, matériaux, T_∞, composants, écoulement. Changer une
+  plage de puissance, de ΔT_crit ou de s0 ne décale pas les autres tirages (un tirage uniforme
+  par valeur) ; changer le nombre de composants les décale.
+- Vérifications (`tests/test_generateur.py`, fixture de session `tests/conftest.py`) :
+  - ✔ 300 assemblages générés sans erreur ; même graine → même assemblage (repr identique) ;
+  - ✔ plages respectées (n, nombre et côtés des composants, puissances, ΔT_crit, T_∞, h0, s0,
+    angle) ; plaques dans le domaine, sans chevauchement, contacts ≥ 5 mm ;
+  - ✔ composants dans leur plaque, à ≥ 1 mm des bords, sans chevauchement, jamais sur un isolant ;
+  - ✔ diamètre ≤ K = 11 sur les 2 000 assemblages d'entraînement et les 100 de test.
+- `scripts/graphes.py` → `results/v3/graphes.json` (2 000 assemblages d'entraînement) :
+  diamètre max **10** (répartition 3 : 2, 4 : 155, 5 : 634, 6 : 746, 7 : 354, 8 : 88, 9 : 19,
+  10 : 2) ; n = 10 / 11 / 12 : 651 / 654 / 695 ; 2 à 8 composants, 10 068 au total.
+- Figure `plots/v3_generateur.py` → `figures/v3/generateur.png`.
+- 📏 Temps moyen de génération : **13 ms** (médiane 9 ms, max 106 ms ; la géométrie en prend
+  12 ms).
+- `uv run pytest -q` : 64 réussis (125 s ; tests du générateur : 5 réussis, 32 s, dont ~27 s pour
+  générer les 2 100 assemblages de la fixture).
