@@ -43,7 +43,7 @@ N_STOCHASTIC = 16
 
 def load_policy(path):
     m = torch.load(path, weights_only=False)
-    policy = make_policy(m["in_dim"], m["K"], m["hidden"], m["L"])
+    policy = make_policy(m["in_dim"], m["K"], m["hidden"], m["L"], m.get("architecture", "profonde"))
     policy.load_state_dict(m["state_dict"])
     return policy.eval(), m
 

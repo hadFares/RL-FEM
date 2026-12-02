@@ -161,8 +161,9 @@ def new_policy(cfg, data, seed, L):
 
 
 def model_record(policy, cfg, L, extra=None):
-    return {"state_dict": policy.state_dict(), "in_dim": len(FEATURES), "K": cfg["K"],
-            "hidden": cfg["politique"]["cachee"], "L": L, "features": FEATURES, **(extra or {})}
+    return {"state_dict": policy.state_dict(), "in_dim": len(FEATURES), "K": policy.K,
+            "architecture": policy.architecture, "hidden": cfg["politique"]["cachee"], "L": L,
+            "features": FEATURES, **(extra or {})}
 
 
 def calibration_targets(cfg):
