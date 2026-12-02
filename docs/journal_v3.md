@@ -12,6 +12,7 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
 | ND02 | T5 | 10 processus de calcul au lieu de 7 (la règle sur G reste jugée à 7 ; à 10, G = 16 donnerait encore moins de 2 000 itérations en 4 h) | oracle 3 fois plus cher que prévu (2 000 résolutions par oracle à n = 12) ; débit mesuré en T4 : 35,3 résolutions/s avec 10 processus, 29,6 avec 7, 31,9 avec 12 |
 | ND03 | T7 | plausibilité : ΔT_crit tiré dans [15, 40] K au lieu de [15, 60] K (un seul ajustement, la plage de puissance est gardée) | au départ, 19,0 % des composants dépassent (20 % requis) et 9,3 % sont à moins de 5 K (15 % requis) ; aucune mise à l'échelle de la puissance (0,2 à 5 fois) ne satisfait les trois critères : la part à 5 K plafonne à 15,2 % (facteur 2,15), où le 95e centile de ΔT_f vaut 233 K (> 200) ; après ajustement (recalculé) : 28,7 % et 15,05 % |
 | ND04 | T6 | densité de puissance maximale et indicateur de danger P/(2 h̄ A ΔT_crit,min) passés en log1p | valeurs brutes très étalées (densités de 500 à 750 000 W/m²) ; transformation monotone, 0 reste 0 sans composant |
+| ND05 | T7 | branche poussée sur `origin` le 1er décembre à 21h37 (commits jusqu'à T6), alors que le plan dit de ne jamais pousser | demande explicite de l'utilisateur ; `main` n'est pas touché |
 
 ## T0. Préalables (1er décembre 2026)
 
@@ -275,3 +276,59 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
     blocs diagonaux) ;
   - grandeurs recalculées à la main (Biot, puissances, danger, ΔT_crit minimal) ; h moyen à 2e-3
     près d'une grille 200 × 200.
+
+## T7. Calibration et critère de passage
+
+- `src/calibration.py`, sur les seuls assemblages de calibration (graines [500000, 500100)) ;
+  le jeu de test n'est pas lu. Durée : 20:08 → 23:09 (3 h), presque toute pour l'oracle sur
+  9 réglages × 50 assemblages : 440 800 résolutions en 10 736 s (41 /s, 10 processus). Un
+  réglage seul demande ~1 900 résolutions par assemblage : les 9 réglages en partagent ~49 %.
+  Résultats : `results/v3/calibration.json`, `results/v3/calibration.log`.
+- **Étape 1, plausibilité** (100 assemblages, 505 composants) :
+  - au départ : ΔT_f médian 30,7 K ✔, 95e centile 108,7 K ✔ ; 19,0 % des composants au-dessus
+    de leur T_crit ✘ (20 à 50 %) ; 9,3 % à moins de 5 K ✘ (≥ 15 %) ;
+  - **ajustement (ND03)** : ΔT_crit tiré dans [15, 40] K au lieu de [15, 60] K. La plage de
+    puissance est gardée : aucune mise à l'échelle des puissances (0,2 à 5 fois, calcul exact par
+    linéarité) ne satisfait les trois critères (la part à 5 K plafonne à 15,2 % pour un facteur
+    2,15, où le 95e centile de ΔT_f vaut 233 K > 200). Prévu par le calcul et vérifié en
+    recalculant les références : **28,7 %** au-dessus, **15,05 %** à moins de 5 K, ΔT_f inchangé.
+    Un ajustement sur les 3 permis.
+- **Étape 2, poids** (50 premiers assemblages ; oracle à départs uniformes) :
+
+  | (β, γ) | marge relative | part du seuil | niveaux de l'oracle 0 / 1 / 2 / 3 / 4 | meilleur uniforme | admissible |
+  |---|---|---|---|---|---|
+  | (10, 2) | 0,398 | 0,52 | 0,7 / 13,6 / 30,9 / 37,6 / 17,2 % | 2 | non (niveau 0) |
+  | (10, 10) | 0,620 | 0,20 | 2,2 / 17,1 / 30,7 / 31,2 / 18,9 % | 1 | non |
+  | **(10, 30)** | **0,647** | **0,53** | **4,0 / 19,2 / 29,2 / 30,3 / 17,2 %** | **1** | **oui** |
+  | (30, 2) | 0,462 | 0,26 | 3,8 / 21,2 / 33,4 / 30,1 / 11,4 % | 2 | non (seuil) |
+  | (30, 10) | 0,497 | 0,23 | 4,2 / 25,0 / 31,4 / 27,9 / 11,4 % | 1 | non (seuil) |
+  | (30, 30) | 0,560 | 0,57 | 5,6 / 27,0 / 31,2 / 24,7 / 11,4 % | 1 | oui |
+  | (100, 2) | 0,380 | 0,03 | 9,3 / 31,0 / 32,8 / 19,2 / 7,6 % | 1 | non (seuil) |
+  | (100, 10) | 0,400 | 0,23 | 10,0 / 32,8 / 30,9 / 19,1 / 7,3 % | 1 | non (seuil) |
+  | (100, 30) | 0,473 | 0,52 | 11,1 / 34,7 / 29,2 / 17,1 / 8,0 % | 1 | oui |
+
+  **Retenu : β = 10, γ = 30** (plus grande marge relative parmi les 3 admissibles), selon la règle
+  écrite à l'avance ; la contrainte sur les niveaux n'a pas eu à être retirée. β et γ passent donc
+  de (30, 2) à (10, 30). Avec ce réglage : r̄(oracle) = −0,098, r̄(meilleur uniforme = niveau 1,
+  2 mm) = −0,279 ; marge 0,180 = Tps 0,095 + Err −0,010 + Seuil 0,096 (53 %) : l'oracle échange un
+  peu d'erreur contre beaucoup de temps et un meilleur seuil. r̄ de chaque uniforme : −1,000 /
+  −0,279 / −0,475 / −0,896 / −2,465.
+- **Étape 3, critère de passage** (mêmes 50 assemblages, β = 10, γ = 30) :
+  - H1 réglé : (1, 2, 3) (2 mm sur les plaques à composant, 4 mm sur leurs voisines, 8 mm
+    ailleurs) : r̄ = −0,2348, **24,3 %** de la marge ;
+  - H2 réglé : t_m = 5 K, t_d = 463 W/m² (1er quartile), niveaux 1 / 2 : r̄ = −0,2327,
+    **25,5 %** de la marge ; la résolution grossière coûte Tps = 7e-4 ;
+  - ✔ (a) marge relative 0,647 ≥ 0,40 ; ✔ (b) la meilleure base (H2) prend 25,5 % < 50 %.
+    **Critère réussi au premier tour** : le générateur n'est pas modifié au-delà de ND03.
+- **Gel** : `config/v3.json` reçoit β = 10, γ = 30, ΔT_crit ∈ [15, 40] K et
+  `"gel": {"apres": "T7", "empreinte_physique": "bde915c09e", "critere_de_passage_reussi": true}`.
+  À partir d'ici, ni le générateur, ni les poids, ni le jeu de test ne changent.
+- **Validation de l'oracle refaite pour la configuration gelée** (n = 5, ΔT_crit ∈ [15, 40]) : les
+  champs (N, Err, M^g) ne dépendent pas de T_crit et changer la plage de ΔT_crit ne décale aucun
+  tirage ; les termes déjà calculés ont donc été recopiés (vérifié : assemblages identiques hormis
+  T_crit, 12 actions recalculées identiques à 0,0 près). Réglage (10, 30) : **99,96 % de la
+  marge, optimum exact 19 fois sur 20** ; les 9 réglages : ≥ 99,96 % et ≥ 95 %. L'ancienne
+  validation est gardée dans `validations_precedentes`. Le test vérifie maintenant que la
+  validation porte sur la configuration en vigueur.
+- Tests : `tests/test_calibration.py` (configuration gelée et cohérente avec la calibration ;
+  règle des poids appliquée telle qu'écrite ; critère cohérent).

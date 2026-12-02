@@ -105,13 +105,18 @@ def main():
     ap.add_argument("--sans-n12", action="store_true")
     args = ap.parse_args()
     cfg = load_config()
+    path = results_dir(cfg) / "validation_oracle.json"
     out = {}
+    if args.sans_n12 and path.exists():          # garder la mesure à n = 12 et l'ancienne validation
+        old = json.loads(path.read_text(encoding="utf-8"))
+        out = {k: v for k, v in old.items() if k != "validation_n5"}
+        if old["validation_n5"]["empreinte_physique"] != physics_hash(with_n_range(cfg, (5, 5))):
+            out.setdefault("validations_precedentes", []).append(old["validation_n5"])
     with parallel.make_pool(args.processus or cfg["budget"]["processus"]) as pool:
         out["validation_n5"] = validate(cfg, pool)
         if not args.sans_n12:
             out["cout_n12"] = cost_n12(cfg, pool)
             log(json.dumps(out["cout_n12"], indent=1))
-    path = results_dir(cfg) / "validation_oracle.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, indent=2), encoding="utf-8")
     log(f"écrit {path}")
