@@ -147,11 +147,13 @@ def neighbors(action: tuple, L: int) -> list[tuple]:
     return [action[:i] + (other,) + action[i + 1:] for i, lv in enumerate(action) for other in range(L) if other != lv]
 
 
-def run_oracle(ev: Evaluator, keys, settings: dict, extra_starts: dict | None = None, log=None) -> dict:
+def run_oracle(ev: Evaluator, keys, settings: dict, extra_starts: dict | None = None, log=None,
+               uniform_starts=None) -> dict:
     """Oracle multi-départs pour chaque assemblage (clé) et chaque réglage de poids.
 
-    settings     : {nom: section "recompense"} ;
-    extra_starts : {clé: [actions]} ajoutées aux L départs uniformes (action de la GNN).
+    settings       : {nom: section "recompense"} ;
+    extra_starts   : {clé: [actions]} ajoutées aux départs uniformes (action de la GNN) ;
+    uniform_starts : niveaux des départs uniformes (par défaut les L niveaux : l'oracle du plan).
     Renvoie {(clé, nom): {"action", "r", "depart", "finals", "pas", "resolutions"}} où
     "resolutions" est le nombre d'actions distinctes dont ce (clé, nom) a eu besoin.
     """
@@ -159,7 +161,7 @@ def run_oracle(ev: Evaluator, keys, settings: dict, extra_starts: dict | None = 
     descents = []
     for k in keys:
         n = len(ev.asm[k].plates)
-        starts = [tuple([lv] * n) for lv in range(L)]
+        starts = [tuple([lv] * n) for lv in (range(L) if uniform_starts is None else uniform_starts)]
         for a in (extra_starts or {}).get(k, []):
             if tuple(int(v) for v in a) not in starts:
                 starts.append(tuple(int(v) for v in a))
