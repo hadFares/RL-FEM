@@ -13,6 +13,10 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
 | ND03 | T7 | plausibilité : ΔT_crit tiré dans [15, 40] K au lieu de [15, 60] K (un seul ajustement, la plage de puissance est gardée) | au départ, 19,0 % des composants dépassent (20 % requis) et 9,3 % sont à moins de 5 K (15 % requis) ; aucune mise à l'échelle de la puissance (0,2 à 5 fois) ne satisfait les trois critères : la part à 5 K plafonne à 15,2 % (facteur 2,15), où le 95e centile de ΔT_f vaut 233 K (> 200) ; après ajustement (recalculé) : 28,7 % et 15,05 % |
 | ND04 | T6 | densité de puissance maximale et indicateur de danger P/(2 h̄ A ΔT_crit,min) passés en log1p | valeurs brutes très étalées (densités de 500 à 750 000 W/m²) ; transformation monotone, 0 reste 0 sans composant |
 | ND05 | T7 | branche poussée sur `origin` le 1er décembre à 21h37 (commits jusqu'à T6), alors que le plan dit de ne jamais pousser | demande explicite de l'utilisateur ; `main` n'est pas touché |
+| ND06 | T10 | budget PPO : 120 min au lieu de 4 h (6 000 itérations au plus) ; PPO tourne en même temps que l'oracle du test au début | Fares demande que tout soit terminé dans 3 à 4 h (00:00) ; la règle « pas d'apprentissage » (1 500 itérations) risque de ne pas être atteinte |
+| ND07 | T9 | imitation sur les 50 assemblages de calibration de T7, dont l'action de l'oracle est déjà calculée (35 apprentissage, 5 arrêt précoce, 10 tenus à l'écart), au lieu de 350 assemblages d'entraînement | 350 oracles = ~700 000 résolutions (~4 h) ; même la variante à départ unique (~75 min) ne tenait plus dans le délai ; la règle « < 30 % → revoir les entrées » n'est pas appliquée (pas le temps de refaire T6) |
+| ND08 | T11 | politique aléatoire : 16 tirages par assemblage au lieu de 64 | délai |
+| ND09 | T8, T11 | oracle sur le test avec les départs uniformes 1, 2, 3 (+ l'action de la GNN en T11) au lieu des 5 | délai : l'oracle complet du test aurait demandé ~2 h de plus ; sur les 50 assemblages de calibration, {1, 2, 3} retrouve l'oracle complet dans 98 % des cas, perte moyenne 0,01 % de la marge ({1, 3} : 88 %, 0,23 % ; {1} seul : 74 %, 0,56 %) |
 
 ## T0. Préalables (1er décembre 2026)
 
@@ -332,3 +336,19 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
   validation porte sur la configuration en vigueur.
 - Tests : `tests/test_calibration.py` (configuration gelée et cohérente avec la calibration ;
   règle des poids appliquée telle qu'écrite ; critère cohérent).
+
+## T8. Références fines et oracle sur le test
+
+- `scripts/oracle_test.py` : références fines des 2 000 assemblages d'entraînement et des 100 de
+  test (158 s, 10 processus), puis oracle aux poids gelés sur les 100 assemblages de test.
+- Premier lancement avec les 5 départs uniformes : arrêté après le premier tour (21 920
+  résolutions, 10 min) quand le délai de 3 à 4 h a été fixé ; l'oracle complet aurait demandé
+  ~2 h de plus. Relancé avec les départs uniformes **1, 2, 3 (ND09)** : sur les 50 assemblages
+  de calibration, ces trois départs retrouvent l'oracle complet dans 98 % des cas, avec une perte
+  moyenne de 0,01 % de la marge (mesure sur le cache, sans résolution). Le départ « action de la
+  GNN » est ajouté en T11.
+- 📏 90 895 résolutions nouvelles en 2 074 s (PPO tournait en même temps), 15 tours, **1 043
+  résolutions par oracle** à 3 départs. r̄(oracle) sur le test = **−0,0998**. Départ gagnant :
+  niveau 1 pour 71 assemblages, niveau 3 pour 17, niveau 2 pour 12.
+- Sorties : `results/v3/oracle_test.json` (action, r, départ gagnant de chaque assemblage),
+  `results/v3/oracle_test.log`. Les termes sont dans le cache, relus par T11.
