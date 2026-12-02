@@ -1,0 +1,14 @@
+17:22:11 450 assemblages d'apprentissage, 50 d'arrêt, 50 de calibration tenus à l'écart ; niveaux des cibles 4 / 21 / 28 / 30 / 18 %
+17:22:29 calibration : oracle r = -0.0983 (100 %) ; meilleur_uniforme r = -0.2787 (0 %) ; H1 r = -0.2348 (24 %) ; H2 r = -0.2327 (26 %)
+17:23:08 dure, 450 assemblages : r arrêt -0.4221 (époque 25) | calibration r -0.5194, -133 % de la marge | ajustement -102 % | 0.7 min
+17:23:35 douce:0.001, 450 assemblages : r arrêt -0.3657 (époque 10) | calibration r -0.4889, -117 % de la marge | ajustement -84 % | 0.5 min
+17:24:44 douce:0.003, 450 assemblages : r arrêt -0.3400 (époque 55) | calibration r -0.3636, -47 % de la marge | ajustement -61 % | 1.1 min
+17:25:18 regret, 450 assemblages : r arrêt -0.2636 (époque 5) | calibration r -0.2787, 0 % de la marge | ajustement 0 % | 0.6 min
+17:25:18 perte retenue : regret
+17:25:28 regret, 125 assemblages : r arrêt -0.2636 (époque 5) | calibration r -0.2787, 0 % de la marge | ajustement 0 % | 0.2 min
+17:25:47 regret, 250 assemblages : r arrêt -0.2636 (époque 5) | calibration r -0.2787, 0 % de la marge | ajustement 0 % | 0.3 min
+17:26:21 regret, 450 assemblages, sans graphe : r arrêt -0.2636 (époque 5) | calibration r -0.2787, 0 % de la marge | ajustement 0 % | 0.6 min
+17:26:23 courbe (regret) : 125 : 0 % calibration, 0 % ajustement | 250 : 0 % calibration, 0 % ajustement | 450 : 0 % calibration, 0 % ajustement
+17:26:23 écarts appariés sur la calibration : imitation - meilleur_uniforme +0.0000 ± 0.0000 (0 mieux / 0 moins bien) ; imitation - H1 -0.0439 ± 0.0085 (5 mieux / 45 moins bien) ; imitation - H2 -0.0460 ± 0.0081 (6 mieux / 44 moins bien) ; imitation - sans graphe +0.0000 ± 0.0000 (0 mieux / 0 moins bien)
+17:26:23 règle de T9 : moins de 30 % de la marge sur les assemblages tenus à l'écart -> revoir les entrées (T6)
+17:26:23 écrit C:\Users\karam\work\RL-FEM\results\v3\imitation_complete\imitation.json (5 min)
