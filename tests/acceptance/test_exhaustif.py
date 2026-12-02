@@ -1,10 +1,10 @@
-"""T4 : la recherche exhaustive renvoie la meilleure des 3^n actions."""
+"""T4 : la recherche exhaustive renvoie la meilleure des L^n actions."""
 
 import pytest
 
 from _commun import SEEDS_ACCEPTANCE
 from generator import generate_assembly
-from mesh import COARSE, FINE, ONE_NODE
+from mesh import level_sizes
 
 import env
 import exhaustive
@@ -16,7 +16,8 @@ def test_optimum(seed):
     n = len(asm.plates)
     levels, r = exhaustive.optimum(asm)
     levels = [int(l) for l in levels]
-    assert len(levels) == n and set(levels) <= {FINE, COARSE, ONE_NODE}
+    L = len(level_sizes())
+    assert len(levels) == n and set(levels) <= set(range(L))
     assert env.reward(asm, levels)[0] == pytest.approx(r, abs=1e-12)
-    for lv in (FINE, COARSE, ONE_NODE):            # au moins aussi bon que chaque action uniforme
+    for lv in range(L):                            # au moins aussi bon que chaque action uniforme
         assert r >= env.reward(asm, [lv] * n)[0] - 1e-12

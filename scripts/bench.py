@@ -16,10 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 import env  # noqa: E402
-import mesh as mesh_module  # noqa: E402
 from generator import generate_assembly  # noqa: E402
 from heat import assemble_heat, heat_balance  # noqa: E402
-from mesh import COARSE, FINE, ONE_NODE, build_mesh  # noqa: E402
+from mesh import build_mesh, level_sizes  # noqa: E402
 
 SEEDS_BENCH = range(9_000_000, 9_000_002)   # disjointes des graines de la nuit
 N_VALUES = (3, 4, 5, 6, 8)
@@ -60,13 +59,14 @@ def fit(N, t):
 
 def main():
     rng = np.random.default_rng(0)
+    L = len(level_sizes())
     mesures = []
     for n in N_VALUES:
         for seed in SEEDS_BENCH:
             asm = generate_assembly((n, n), seed)
-            ref = env.solve_levels(asm, [FINE] * n)
-            actions = {"F": [FINE] * n, "G": [COARSE] * n, "U": [ONE_NODE] * n}
-            for niveaux, levels in list(actions.items()) + [("mixte", rng.integers(3, size=n).tolist())
+            ref = env.solve_levels(asm, [0] * n)
+            actions = {f"uniforme_{lv}": [lv] * n for lv in range(L)}
+            for niveaux, levels in list(actions.items()) + [("mixte", rng.integers(L, size=n).tolist())
                                                             for _ in range(2)]:
                 e = {"n": n, "graine": seed, "niveaux": niveaux, "levels": [int(v) for v in levels]}
                 e.update(measure(asm, levels, ref))
@@ -77,20 +77,16 @@ def main():
 
     # Exposant : une même géométrie, maillage uniforme de plus en plus fin
     asm = generate_assembly((6, 6), SEEDS_BENCH[0])
-    serie, default = [], mesh_module.LEVEL_SIZES[FINE]
-    try:
-        for size in SIZES_SERIE:
-            mesh_module.LEVEL_SIZES[FINE] = size
-            m = build_mesh(asm, [FINE] * 6)
-            p = assemble_heat(asm, m)
-            _, t_solve = timed(solve, p.A, p.b)
-            _, t_mesh = timed(build_mesh, asm, [FINE] * 6)
-            _, t_asm = timed(assemble_heat, asm, m)
-            serie.append({"taille": size, "N": len(m.nodes), "t_resolution_s": t_solve,
-                          "t_total_s": t_mesh + t_asm + t_solve})
-            print(f"taille {size}: N={len(m.nodes)} résolution {t_solve:.4f} s")
-    finally:
-        mesh_module.LEVEL_SIZES[FINE] = default
+    serie = []
+    for size in SIZES_SERIE:
+        m = build_mesh(asm, [0] * 6, sizes=[size, 1000.0])
+        p = assemble_heat(asm, m)
+        _, t_solve = timed(solve, p.A, p.b)
+        _, t_mesh = timed(build_mesh, asm, [0] * 6, [size, 1000.0])
+        _, t_asm = timed(assemble_heat, asm, m)
+        serie.append({"taille": size, "N": len(m.nodes), "t_resolution_s": t_solve,
+                      "t_total_s": t_mesh + t_asm + t_solve})
+        print(f"taille {size}: N={len(m.nodes)} résolution {t_solve:.4f} s")
 
     N = np.array([s["N"] for s in serie])
     slope, r2 = fit(N, [s["t_resolution_s"] for s in serie])

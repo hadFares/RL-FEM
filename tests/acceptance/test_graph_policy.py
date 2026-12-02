@@ -1,4 +1,4 @@
-"""T5 : graphe (A, X) conforme à F5-F6 et politique GNN équivariante."""
+"""T5 : graphe (A, X) conforme à F5-F6 et politique GNN équivariante (L = 5 niveaux)."""
 
 from dataclasses import replace
 
@@ -28,10 +28,13 @@ def _tensors(asm):
     return torch.as_tensor(A, dtype=torch.float32), torch.as_tensor(X, dtype=torch.float32)
 
 
+L = 5
+
+
 def _policy(in_dim, K=3):
     torch.manual_seed(0)
-    pol = policy.make_policy(in_dim, K)
-    assert pol.K == K
+    pol = policy.make_policy(in_dim, K, L=L)
+    assert pol.K == K and pol.L == L
     return pol.eval()
 
 
@@ -69,7 +72,7 @@ def test_une_loi_par_plaque_pour_tout_n():
             A, X = _tensors(asm)
             P = pol(A, X)
             n = len(asm.plates)
-            assert P.shape == (3, n)
+            assert P.shape == (L, n)
             assert torch.all(P > 0) and torch.allclose(P.sum(0), torch.ones(n), atol=1e-5)
 
 

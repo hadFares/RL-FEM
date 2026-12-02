@@ -15,7 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from assembly import Assembly, Plate  # noqa: E402
 from generator import generate_assembly  # noqa: E402
 from heat import LENGTH_UNIT, assemble_heat, heat_balance  # noqa: E402
-from mesh import COARSE, build_mesh  # noqa: E402
+from mesh import build_mesh  # noqa: E402
+
+COARSE = 1  # niveau 1 de la configuration
 
 
 def _solve(assembly, levels=None):

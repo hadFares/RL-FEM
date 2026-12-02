@@ -1,4 +1,4 @@
-"""T6 : briques de PPO (§4.2, §4.3) et apprentissage d'un bandit synthétique dont l'optimum est connu."""
+"""T6 : briques de PPO (§4.2, §4.3) et apprentissage d'un bandit synthétique à 5 niveaux dont l'optimum est connu."""
 
 import math
 
@@ -46,9 +46,11 @@ def test_objectif_ecrete():
     assert torch.allclose(new.grad, torch.zeros(2))
 
 
-# --- Bandit synthétique : la bonne action de la plaque i dépend de ses voisins ---
+# Bandit synthétique à 5 niveaux : la bonne action de la plaque i dépend de ses voisins
 
 D = 4  # deux caractéristiques utiles, deux de bruit
+L = 5
+CUTS = np.array([-1.5, -0.5, 0.5, 1.5])  # 5 classes à peu près équilibrées (17 à 26 % chacune)
 
 
 def _random_graph(rng):
@@ -59,7 +61,7 @@ def _random_graph(rng):
         A[i, j] = A[j, i] = rng.uniform(0.5, 1.5)
     X = rng.normal(size=(n, D))
     s = X[:, 0] + A @ X[:, 1]                   # exige le passage de messages
-    target = np.where(s < -0.5, 0, np.where(s < 0.5, 1, 2))
+    target = np.digitize(s, CUTS)
     return (torch.tensor(A, dtype=torch.float32), torch.tensor(X, dtype=torch.float32),
             torch.tensor(target))
 
@@ -67,7 +69,7 @@ def _random_graph(rng):
 def test_apprend_un_bandit_synthetique():
     torch.manual_seed(0)
     rng = np.random.default_rng(0)
-    pol = policy.make_policy(D, 2)
+    pol = policy.make_policy(D, 2, L=L)
     opt = torch.optim.Adam(pol.parameters(), lr=3e-3)
     B, G = 16, 8
     for _ in range(150):
@@ -101,4 +103,4 @@ def test_apprend_un_bandit_synthetique():
             A, X, c = _random_graph(rng)
             correct += int((pol(A, X).argmax(0) == c).sum())
             total += len(c)
-    assert correct / total >= 0.8, f"précision {correct / total:.2f} (hasard : 0,33)"
+    assert correct / total >= 0.7, f"précision {correct / total:.2f} (hasard : 0,2)"

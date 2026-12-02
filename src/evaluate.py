@@ -1,10 +1,10 @@
 """Évaluation sur le jeu de test (docs/consignes_nuit.md §7).
 
-Méthodes : politique GNN déterministe (argmax plaque par plaque), tout F, tout G, tout U,
+Méthodes : politique GNN déterministe (argmax plaque par plaque), chaque action uniforme,
 politique aléatoire uniforme et optimum exhaustif. Toutes les actions des assemblages de test
 (n <= n_max_exhaustif) sont résolues une fois (tables exhaustives, gardées en cache) ; chaque
 méthode est ensuite lue dans ces tables. Pour la politique aléatoire, on prend l'espérance exacte
-(moyenne sur les 3^n actions).
+(moyenne sur les L^n actions).
 
 Mesures, moyennes sur les assemblages : r, Tps, Err, Seuil ; taux de dépassements manqués =
 plaques avec M_f > T_crit et M_g <= T_crit, rapportées aux plaques avec M_f > T_crit ; taux de
@@ -29,10 +29,10 @@ from pathlib import Path
 import numpy as np
 
 import env
-from exhaustive import action_index, all_actions, evaluate_all_task, rewards
+from exhaustive import action_index, evaluate_all_task, rewards
 from generator import generate_assembly
 from graph import build_graph, u_features
-from mesh import COARSE, FINE, ONE_NODE
+from mesh import level_sizes
 
 if __name__ != "__mp_main__":   # les processus de calcul (spawn) n'ont pas besoin de torch
     import torch
@@ -43,7 +43,9 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
 FIGURES = ROOT / "figures"
 TABLES = RESULTS / "cache" / "tables_test.pkl"
-METHODS = ["gnn", "gnn_stochastique", "tout_F", "tout_G", "tout_U", "aleatoire", "optimum"]
+L = len(level_sizes())   # nombre de niveaux de maillage (config/v3.json)
+UNIFORMS = [f"uniforme_{lv}" for lv in range(L)]
+METHODS = ["gnn", "gnn_stochastique"] + UNIFORMS + ["aleatoire", "optimum"]
 
 
 def test_tables(cfg, processes):
@@ -71,14 +73,14 @@ def set_output(cfg):
 
 def load_policy(path=None):
     m = torch.load(path or RESULTS / "model.pt", weights_only=False)
-    policy = make_policy(m["in_dim"], m["K"], m["hidden"])
+    policy = make_policy(m["in_dim"], m["K"], m["hidden"], m.get("L", 3))
     policy.load_state_dict(m["state_dict"])
     policy.entrees = m.get("entrees", "base")
     return policy.eval()
 
 
 def gnn_probs(policy, assemblies):
-    """Matrices P (3, n) de la politique pour chaque assemblage."""
+    """Matrices P (L, n) de la politique pour chaque assemblage."""
     out = []
     with torch.no_grad():
         for asm in assemblies:
@@ -97,7 +99,7 @@ def product_law(P, actions):
 
 def metrics(tables, choice, cfg):
     """choice[k] pour tables[k] : indice de l'action choisie, None pour la loi uniforme, ou un
-    vecteur de probabilités sur les 3^n actions (espérance exacte d'une politique stochastique)."""
+    vecteur de probabilités sur les L^n actions (espérance exacte d'une politique stochastique)."""
     r, tps, err, err_rel, seuil, gap, verdict = [], [], [], [], [], [], []
     missed = exceed = false_alarm = safe = 0.0
     for t, c in zip(tables, choice):
@@ -110,7 +112,7 @@ def metrics(tables, choice, cfg):
         else:
             w = np.asarray(c, dtype=float)
         hot_f = t["Mf"] > t["T_crit"]
-        hot_g = t["Mg"] > t["T_crit"]                               # (3^n, n)
+        hot_g = t["Mg"] > t["T_crit"]                               # (L^n, n)
         missed += w @ (hot_f & ~hot_g).sum(1)
         false_alarm += w @ (~hot_f & hot_g).sum(1)
         exceed += hot_f.sum()
@@ -172,9 +174,9 @@ def plot_training():
     ax[0, 1].set_title("Termes de la pénalité (moyenne glissante, tirages)")
     ax[0, 1].legend(fontsize=8)
     ax[1, 0].plot(it, col("entropie"), color="C4")
-    ax[1, 0].set_title("Entropie moyenne par plaque (max ln 3 = 1,10)")
-    for k, c in (("frac_F", "C3"), ("frac_G", "C0"), ("frac_U", "C2")):
-        ax[1, 1].plot(its, smooth(col(k)), color=c, label=k[-1])
+    ax[1, 0].set_title(f"Entropie moyenne par plaque (max ln {L} = {np.log(L):.2f})")
+    for lv in range(L):
+        ax[1, 1].plot(its, smooth(col(f"frac_{lv}")), color=f"C{lv}", label=f"niveau {lv}")
     ax[1, 1].set_title("Fraction de chaque niveau dans les tirages")
     ax[1, 1].legend(fontsize=8)
     for a in ax.flat:
@@ -192,7 +194,7 @@ def plot_error_cost(results, fronts):
     import matplotlib.pyplot as plt
 
     styles = {"gnn": ("*", "C3", 220), "gnn_stochastique": ("P", "C3", 90), "gnn_nuit1": ("*", "C4", 120), "gnn_v2": ("*", "C5", 120), "gnn_ablation": ("*", "C9", 120),
-              "tout_F": ("s", "k", 70), "tout_G": ("D", "C0", 70), "tout_U": ("v", "C2", 80),
+              **{u: ("D", f"C{lv}", 70) for lv, u in enumerate(UNIFORMS)},
               "aleatoire": ("x", "C7", 80), "optimum": ("o", "C1", 80)}
     fig, axes = plt.subplots(1, 2, figsize=(15, 6))
     for ax, key, label, lin in ((axes[0], "err", "Err [K]", 1e-3), (axes[1], "err_relatif", "Err / ΔT_f", 1e-5)):
@@ -235,11 +237,9 @@ def main():
     probs = gnn_probs(policy, assemblies)
     gnn = [P.argmax(0).tolist() for P in probs]
     choices = {
-        "gnn": [action_index(a) for a in gnn],
+        "gnn": [action_index(a, L) for a in gnn],
         "gnn_stochastique": [product_law(P, t["actions"]) for P, t in zip(probs, tables)],
-        "tout_F": [action_index([FINE] * len(t["Mf"])) for t in tables],
-        "tout_G": [action_index([COARSE] * len(t["Mf"])) for t in tables],
-        "tout_U": [action_index([ONE_NODE] * len(t["Mf"])) for t in tables],
+        **{u: [action_index([lv] * len(t["Mf"]), L) for t in tables] for lv, u in enumerate(UNIFORMS)},
         "aleatoire": [None] * len(tables),
         "optimum": [int(np.argmax(rewards(t, cfg))) for t in tables],
     }
@@ -247,12 +247,12 @@ def main():
     for spec in args.autre_modele:
         name, path = spec.split("=", 1)
         other = [P.argmax(0).tolist() for P in gnn_probs(load_policy(ROOT / path), assemblies)]
-        choices[name] = [action_index(a) for a in other]
+        choices[name] = [action_index(a, L) for a in other]
         methods.insert(2, name)
     results = {name: metrics(tables, choices[name], cfg) for name in methods}
 
     levels = np.concatenate(gnn)
-    opt_levels = np.concatenate([all_actions(len(t["Mf"]))[i] for t, i in zip(tables, choices["optimum"])])
+    opt_levels = np.concatenate([t["actions"][i] for t, i in zip(tables, choices["optimum"])])
     sizes = np.array([len(t["Mf"]) for t in tables])
     par_n = {str(n): {name: float(np.mean([r for r, s in zip(results[name]["r_par_assemblage"], sizes) if s == n]))
                       for name in methods} for n in sorted(set(sizes))}
@@ -268,11 +268,10 @@ def main():
         "ecart_optimum": {k: d["ecart_optimum"] for k, d in results.items()},
         "r_par_n": par_n,
         "repartition_niveaux": {
-            "gnn": {name: float(np.mean(levels == lv)) for name, lv in (("F", FINE), ("G", COARSE), ("U", ONE_NODE))},
-            "optimum": {name: float(np.mean(opt_levels == lv)) for name, lv in (("F", FINE), ("G", COARSE), ("U", ONE_NODE))},
+            "gnn": {str(lv): float(np.mean(levels == lv)) for lv in range(L)},
+            "optimum": {str(lv): float(np.mean(opt_levels == lv)) for lv in range(L)},
         },
         "gnn_egal_optimum": float(np.mean([g == o for g, o in zip(choices["gnn"], choices["optimum"])])),
-        "gnn_egal_tout_G": float(np.mean([g == o for g, o in zip(choices["gnn"], choices["tout_G"])])),
         "front_pareto": front,
         "actions_gnn": {str(t["seed"]): a for t, a in zip(tables, gnn)},
     }

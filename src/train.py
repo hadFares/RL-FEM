@@ -30,6 +30,7 @@ import numpy as np
 import env
 from generator import generate_assembly
 from graph import FEATURES, U_FEATURES, build_graph, u_features
+from mesh import level_sizes
 
 if __name__ != "__mp_main__":   # les processus de calcul (spawn) n'ont pas besoin de torch
     import torch
@@ -45,8 +46,9 @@ MODEL = RESULTS / "model.pt"
 LOG = RESULTS / "train_log.csv"
 LOG_EVAL = RESULTS / "train_eval.csv"
 SUMMARY = RESULTS / "train_summary.json"
-COLUMNS = ["iter", "relance", "r_moy", "tps", "err", "seuil", "entropie", "frac_F", "frac_G", "frac_U",
-           "nouvelles_resolutions", "duree_s", "minutes_cumulees", "lr", "coef_entropie"]
+L = len(level_sizes())   # nombre de niveaux de maillage (config/v3.json)
+COLUMNS = (["iter", "relance", "r_moy", "tps", "err", "seuil", "entropie"] + [f"frac_{lv}" for lv in range(L)]
+           + ["nouvelles_resolutions", "duree_s", "minutes_cumulees", "lr", "coef_entropie"])
 N_SUIVI = 50        # assemblages d'entraînement pour le signal d'apprentissage
 EVAL_EVERY = 50     # itérations entre deux mesures de la politique déterministe
 SAVE_EVERY = 25     # itérations entre deux points de reprise
@@ -164,7 +166,7 @@ def ppo_iteration(policy, opt, data, rewards, idx, p, gen):
     B, G = len(idx), p["G"]
     A, X, member, sizes = data.batch(idx)
     with torch.no_grad():
-        logP = policy.log_probs(A, X)                                   # (3, n_tot)
+        logP = policy.log_probs(A, X)                                   # (L, n_tot)
         acts = torch.multinomial(logP.exp().T, G, replacement=True, generator=gen).T   # (G, n_tot)
         logp_old = (logP.gather(0, acts) @ member.T).T                 # (B, G)
         entropy = float(-(logP.exp() * logP).sum(0).mean())
@@ -191,10 +193,9 @@ def ppo_iteration(policy, opt, data, rewards, idx, p, gen):
             torch.nn.utils.clip_grad_norm_(policy.parameters(), p["grad_clip"])
             opt.step()
 
-    frac = [float((acts == lv).float().mean()) for lv in range(3)]
+    frac = {f"frac_{lv}": float((acts == lv).float().mean()) for lv in range(L)}
     return {"r_moy": float(R.mean()), "tps": float(terms[..., 0].mean()), "err": float(terms[..., 1].mean()),
-            "seuil": float(terms[..., 2].mean()), "entropie": entropy, "frac_F": frac[0], "frac_G": frac[1],
-            "frac_U": frac[2], "nouvelles_resolutions": n_new}
+            "seuil": float(terms[..., 2].mean()), "entropie": entropy, **frac, "nouvelles_resolutions": n_new}
 
 
 def append_csv(path, columns, row):
@@ -214,7 +215,7 @@ def save(path, obj):
 
 def new_policy(cfg, data, seed):
     torch.manual_seed(seed)
-    policy = make_policy(len(in_features(cfg)), cfg["K"], cfg["politique"]["cachee"])
+    policy = make_policy(len(in_features(cfg)), cfg["K"], cfg["politique"]["cachee"], L)
     policy.set_normalization(data.x_mean, data.x_std, data.a_scale)
     return policy
 
@@ -226,7 +227,7 @@ def summary(policy, data, rewards, state, arret):
     r_pol = mean_reward(rewards, data, idx, acts)
     rng = np.random.default_rng(12345)
     rand_idx = [i for i in idx for _ in range(N_ALEATOIRE)]
-    rand_acts = [tuple(int(v) for v in rng.integers(3, size=len(data.A[i]))) for i in rand_idx]
+    rand_acts = [tuple(int(v) for v in rng.integers(L, size=len(data.A[i]))) for i in rand_idx]
     r_rand = mean_reward(rewards, data, rand_idx, rand_acts)
     return {"iterations": state["iteration"], "minutes": state["minutes"], "arret": arret,
             "relances": state["relances"], "changements_hyperparametres": state["changements"],
@@ -296,7 +297,7 @@ def main():
                      rng=rng.bit_generator.state, minutes=minutes_before + (time.time() - t0) / 60)
         save(CHECKPOINT, state)
         save(MODEL, {"state_dict": policy.state_dict(), "in_dim": len(in_features(cfg)), "K": cfg["K"],
-                     "hidden": cfg["politique"]["cachee"], "features": in_features(cfg),
+                     "hidden": cfg["politique"]["cachee"], "L": L, "features": in_features(cfg),
                      "entrees": cfg.get("entrees", "base")})
 
     arret = None
@@ -329,7 +330,7 @@ def main():
                             "entropie": ent})
                 print(f"it {state['iteration']:5d} | r {row['r_moy']:.3f} | r_det(50) {r_det:.3f} | "
                       f"tps {row['tps']:.3f} err {row['err']:.3f} seuil {row['seuil']:.3f} | H {row['entropie']:.3f} | "
-                      f"F/G/U {row['frac_F']:.2f}/{row['frac_G']:.2f}/{row['frac_U']:.2f} | "
+                      f"niveaux {'/'.join(f'{row[f"frac_{lv}"]:.2f}' for lv in range(L))} | "
                       f"{row['duree_s']:.1f} s | {row['minutes_cumulees']:.1f} min | cache {len(rewards.cache)}",
                       flush=True)
             if state["iteration"] % SAVE_EVERY == 0:

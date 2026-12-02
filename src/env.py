@@ -33,7 +33,7 @@ from skfem import solve
 
 from assembly import Assembly
 from heat import assemble_heat
-from mesh import FINE, build_mesh
+from mesh import REFERENCE_LEVEL, build_mesh
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "config" / "nuit.json"
@@ -93,7 +93,7 @@ def fine_reference(assembly: Assembly) -> Solution:
     if key not in _FINE_CACHE:
         if len(_FINE_CACHE) >= _FINE_CACHE_SIZE:
             _FINE_CACHE.pop(next(iter(_FINE_CACHE)))
-        _FINE_CACHE[key] = solve_levels(assembly, [FINE] * len(assembly.plates))
+        _FINE_CACHE[key] = solve_levels(assembly, [REFERENCE_LEVEL] * len(assembly.plates))
     return _FINE_CACHE[key]
 
 
@@ -171,7 +171,7 @@ def components(assembly: Assembly, levels, ref: Solution | None = None, cfg: dic
     levels = [int(lv) for lv in levels]
     n = len(assembly.plates)
     Mf = ref.maxima
-    if all(lv == FINE for lv in levels):            # l'action de référence, par définition
+    if all(lv == REFERENCE_LEVEL for lv in levels):            # l'action de référence, par définition
         return {"tps": 1.0, "err": 0.0, "seuil": 0.0, "Mf": Mf, "Mg": Mf.copy(),
                 "N": len(ref.nodes), "N_f": len(ref.nodes), "dT_f": heating(ref, assembly)}
 

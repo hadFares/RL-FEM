@@ -1,7 +1,10 @@
 """Maillage d'un assemblage avec Gmsh.
 
-Chaque plaque devient une surface, avec son groupe physique "piece_i"
-et sa propre taille de maille selon son niveau (fin, grossier, un nœud).
+Chaque plaque devient une surface, avec son groupe physique "piece_i" et sa propre taille de
+maille selon son niveau. Un niveau est un indice dans une liste de tailles strictement
+croissante (config["niveaux"]["tailles_mm"]) : le niveau 0 est le plus fin et sert de référence.
+Une taille plus grande que le domaine (1000 mm) donne « un nœud » : le maillage le plus pauvre
+possible (les coins de la plaque et les nœuds imposés par ses voisines).
 `fragment` recolle les plaques : les interfaces sont conformes (nœuds partagés).
 L'air n'est pas maillé : la convection est un terme de l'équation sur les plaques.
 """
@@ -13,18 +16,30 @@ import gmsh
 import numpy as np
 
 from assembly import Assembly
-from generator import contact_length
+from config import load_config
+from generator import DOMAIN, contact_length
 
-# Niveaux de maillage d'une plaque (c'est l'action de la politique)
-FINE, COARSE, ONE_NODE = 0, 1, 2
-LEVEL_NAMES = {FINE: "fin", COARSE: "grossier", ONE_NODE: "un nœud"}
+REFERENCE_LEVEL = 0  # le niveau le plus fin : celui de la référence
 
-# Taille de maille de chaque niveau (espace normalisé 0-100, plus petit côté = 10)
-LEVEL_SIZES = {
-    FINE: 1.0,        # ~5 mailles sur le plus petit contact (5)
-    COARSE: 5.0,      # ~2 mailles sur le plus petit côté (10)
-    ONE_NODE: 1000.0, # plus grand que tout le domaine : maillage le plus pauvre possible
-}
+
+def check_sizes(sizes) -> list[float]:
+    """Vérifie qu'une liste de tailles de maille est utilisable et la renvoie en flottants."""
+    sizes = [float(s) for s in sizes]
+    if len(sizes) < 2:
+        raise ValueError(f"au moins deux niveaux de maillage : {sizes}")
+    if sizes[0] <= 0 or any(b <= a for a, b in zip(sizes, sizes[1:])):
+        raise ValueError(f"tailles de maille non strictement croissantes : {sizes}")
+    return sizes
+
+
+def level_sizes(cfg: dict | None = None) -> list[float]:
+    """Taille de maille de chaque niveau [mm], lue dans la configuration."""
+    return check_sizes((cfg or load_config())["niveaux"]["tailles_mm"])
+
+
+def level_names(sizes) -> list[str]:
+    """Nom court de chaque niveau : « 2 mm », ou « un nœud » pour une taille hors du domaine."""
+    return ["un nœud" if s >= DOMAIN else f"{s:g} mm" for s in sizes]
 
 
 @dataclass
@@ -36,24 +51,29 @@ class Mesh:
     piece: np.ndarray      # (M,) indice de la plaque à laquelle appartient chaque triangle
 
 
-def build_mesh(assembly: Assembly, levels: list[int] | None = None, path: str | Path | None = None) -> Mesh:
+def build_mesh(assembly: Assembly, levels: list[int] | None = None, sizes: list[float] | None = None,
+               path: str | Path | None = None) -> Mesh:
     """Maille l'assemblage et renvoie le maillage en mémoire.
 
-    levels : niveau de chaque plaque (FINE, COARSE ou ONE_NODE). Par défaut : tout fin.
+    levels : niveau de chaque plaque (indice dans sizes). Par défaut : tout au niveau 0.
+    sizes  : taille de maille de chaque niveau [mm]. Par défaut : celles de la configuration.
     path   : si donné, écrit aussi le maillage dans ce fichier .msh.
     """
     n = len(assembly.plates)
+    sizes = level_sizes() if sizes is None else check_sizes(sizes)
     if levels is None:
-        levels = [FINE] * n
+        levels = [REFERENCE_LEVEL] * n
     if len(levels) != n:
         raise ValueError(f"{len(levels)} niveaux pour {n} plaques")
+    if any(not 0 <= int(lv) < len(sizes) for lv in levels):
+        raise ValueError(f"niveaux {list(levels)} hors de [0, {len(sizes)})")
 
     gmsh.initialize()
     try:
         gmsh.option.setNumber("General.Verbosity", 2)  # n'afficher que avertissements et erreurs
         gmsh.model.add("assembly")
         surfaces = _build_geometry(assembly)
-        _set_sizes(surfaces, levels)
+        _set_sizes(surfaces, [sizes[int(lv)] for lv in levels])
         gmsh.model.mesh.generate(2)
         if path is not None:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -84,13 +104,13 @@ def _build_geometry(assembly: Assembly) -> list[int]:
     return surfaces
 
 
-def _set_sizes(surfaces: list[int], levels: list[int]) -> None:
+def _set_sizes(surfaces: list[int], plate_sizes: list[float]) -> None:
     """Une taille de maille par plaque : un champ Constant par plaque, combinés par un Min."""
     fields = []
-    for s, level in zip(surfaces, levels):
+    for s, size in zip(surfaces, plate_sizes):
         f = gmsh.model.mesh.field.add("Constant")
         gmsh.model.mesh.field.setNumbers(f, "SurfacesList", [s])
-        gmsh.model.mesh.field.setNumber(f, "VIn", LEVEL_SIZES[level])
+        gmsh.model.mesh.field.setNumber(f, "VIn", size)
         gmsh.model.mesh.field.setNumber(f, "VOut", 1e22)
         gmsh.model.mesh.field.setNumber(f, "IncludeBoundary", 1)
         fields.append(f)
@@ -158,38 +178,7 @@ def plot_mesh(mesh: Mesh, ax=None, labels: list[str] | None = None):
         center = mesh.nodes[np.unique(mesh.triangles[mesh.piece == i])].mean(axis=0)
         text = labels[i] if labels is not None else str(i)
         ax.text(*center, text, ha="center", va="center", fontsize=9, fontweight="bold")
-    ax.set_xlim(0, 100)
-    ax.set_ylim(0, 100)
+    ax.set_xlim(0, DOMAIN)
+    ax.set_ylim(0, DOMAIN)
     ax.set_aspect("equal")
     return ax
-
-
-if __name__ == "__main__":
-    # Exemple : un assemblage moyen, maillé tout fin puis avec des niveaux mélangés
-    import matplotlib.pyplot as plt
-
-    from generator import generate_assembly
-
-    assembly = generate_assembly((8, 10), seed=0)
-    n = len(assembly.plates)
-
-    fine = build_mesh(assembly, path="meshes/exemple_fin.msh")
-    levels = np.random.default_rng(1).integers(3, size=n).tolist()
-    mixed = build_mesh(assembly, levels)
-
-    for name, m in [("tout fin", fine), ("niveaux mélangés", mixed)]:
-        contacts = check_contacts(assembly, m)
-        print(f"{name} : {len(m.nodes)} nœuds, {len(m.triangles)} triangles, "
-              f"{len(contacts)} contacts conformes")
-    print("Contacts (plaque i, plaque j, longueur, nœuds partagés) en tout fin :")
-    for c in check_contacts(assembly, fine):
-        print("  ", c)
-
-    fig, axes = plt.subplots(1, 2, figsize=(16, 8))
-    plot_mesh(fine, axes[0])
-    axes[0].set_title(f"Tout fin : {len(fine.nodes)} nœuds")
-    short = {FINE: "F", COARSE: "G", ONE_NODE: "1"}
-    plot_mesh(mixed, axes[1], labels=[f"{i} ({short[lv]})" for i, lv in enumerate(levels)])
-    axes[1].set_title(f"Niveaux mélangés (F = fin, G = grossier, 1 = un nœud) : {len(mixed.nodes)} nœuds")
-    plt.tight_layout()
-    plt.show()

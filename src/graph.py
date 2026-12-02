@@ -107,7 +107,7 @@ def u_features_from_temperatures(T_U: np.ndarray, assembly: Assembly) -> np.ndar
 def u_features(assembly: Assembly) -> np.ndarray:
     """Résout l'assemblage tout U puis renvoie u_features_from_temperatures (n, 2)."""
     from env import solve_levels   # import tardif : graph ne dépend de env que pour la v2
-    from mesh import ONE_NODE
+    from mesh import level_sizes
 
-    sol = solve_levels(assembly, [ONE_NODE] * len(assembly.plates))
+    sol = solve_levels(assembly, [len(level_sizes()) - 1] * len(assembly.plates))
     return u_features_from_temperatures(sol.maxima, assembly)

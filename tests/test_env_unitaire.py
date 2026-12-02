@@ -15,7 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import env  # noqa: E402
 from generator import generate_assembly  # noqa: E402
 from heat import LENGTH_UNIT, assemble_heat, heat_balance  # noqa: E402
-from mesh import COARSE, FINE, ONE_NODE, build_mesh  # noqa: E402
+from mesh import build_mesh, level_sizes  # noqa: E402
+
+LAST = len(level_sizes()) - 1  # « un nœud »
 
 
 @pytest.fixture(scope="module")
@@ -26,7 +28,7 @@ def asm():
 def test_interpolation_reproduit_un_champ_affine(asm):
     """Le P1 reproduit exactement une fonction affine, quel que soit le triangle trouvé."""
     ref = env.fine_reference(asm)
-    sol = env.solve_levels(asm, [COARSE, ONE_NODE, COARSE])
+    sol = env.solve_levels(asm, [1, LAST, 1])
     affine = lambda p: 3.0 + 0.2 * p[:, 0] - 0.7 * p[:, 1]  # noqa: E731
     sol.T = affine(sol.nodes)
     np.testing.assert_allclose(env.interpolate_on(sol, ref), affine(ref.nodes), atol=1e-9)
@@ -35,7 +37,7 @@ def test_interpolation_reproduit_un_champ_affine(asm):
 def test_interpolation_egale_probes(asm):
     """Même résultat que basis.probes de scikit-fem (utilisé par la référence)."""
     ref = env.fine_reference(asm)
-    m = build_mesh(asm, [COARSE] * 3)
+    m = build_mesh(asm, [1] * 3)
     p = assemble_heat(asm, m)
     T = solve(p.A, p.b)
     sol = env.Solution(m.nodes, m.triangles, m.piece, T,
@@ -52,10 +54,10 @@ def test_cache_distingue_les_assemblages():
 
 
 def test_termes_et_bilan_pour_une_action_melangee(asm):
-    d = env.components(asm, [FINE, ONE_NODE, COARSE])
+    d = env.components(asm, [0, LAST, 1])
     assert 0 < d["tps"] < 1 and d["err"] > 0 and d["seuil"] >= 0
     assert d["N"] < d["N_f"] and len(d["Mg"]) == 3
-    m = build_mesh(asm, [FINE, ONE_NODE, COARSE])
+    m = build_mesh(asm, [0, LAST, 1])
     p = assemble_heat(asm, m)
     bal = heat_balance(asm, p, solve(p.A, p.b))
     assert bal["faces"] + bal["edges"] == pytest.approx(bal["injected"], rel=1e-9)

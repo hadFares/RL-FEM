@@ -17,7 +17,7 @@ import env  # noqa: E402
 import ppo  # noqa: E402
 from generator import generate_assembly  # noqa: E402
 from graph import u_features  # noqa: E402
-from mesh import ONE_NODE  # noqa: E402
+from mesh import level_sizes  # noqa: E402
 
 
 def test_err_relatif():
@@ -49,7 +49,7 @@ def test_config_par_variable(monkeypatch):
 def test_grandeurs_tout_U():
     asm = generate_assembly((3, 6), 10_000_123)
     U = u_features(asm)
-    sol = env.solve_levels(asm, [ONE_NODE] * len(asm.plates))
+    sol = env.solve_levels(asm, [len(level_sizes()) - 1] * len(asm.plates))
     rise = sol.maxima - asm.T_inf
     assert U.shape == (len(asm.plates), 2)
     assert np.allclose(U[:, 0], rise / (asm.T_crit - asm.T_inf))

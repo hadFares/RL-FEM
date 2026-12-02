@@ -10,7 +10,7 @@ from skfem import solve
 
 from assembly import LENGTH_UNIT
 from heat import assemble_heat
-from mesh import FINE, build_mesh
+from mesh import REFERENCE_LEVEL, build_mesh
 
 
 def _solve(assembly, levels):
@@ -25,7 +25,7 @@ def _nodes_of_piece(mesh, i):
 
 def reference_reward(assembly, levels, c):
     n = len(assembly.plates)
-    mf, _, Tf = _solve(assembly, [FINE] * n)
+    mf, _, Tf = _solve(assembly, [REFERENCE_LEVEL] * n)
     mg, pg, Tg = _solve(assembly, levels)
 
     tps = (len(mg.nodes) / len(mf.nodes)) ** 1.5

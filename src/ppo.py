@@ -1,4 +1,4 @@
-"""PPO pour un bandit contextuel (docs/consignes_nuit.md F3, F10, §4.2, §4.3).
+"""PPO pour un bandit contextuel (docs/consignes_nuit.md F3, F10, §4.2, §4.3), L niveaux.
 
 Une seule étape, sans actualisation ni GAE : l'avantage d'une action est r - b(s), avec pour b(s)
 la moyenne des autres tirages du même assemblage (leave-one-out sur G tirages), puis une
@@ -9,7 +9,7 @@ import torch
 
 
 def joint_logprob(P: torch.Tensor, levels) -> torch.Tensor:
-    """log pi(a | s) = somme sur i de log P[a_i, i], avec P de forme (3, n)."""
+    """log pi(a | s) = somme sur i de log P[a_i, i], avec P de forme (L, n)."""
     levels = torch.as_tensor(levels, dtype=torch.long)
     return torch.log(P.gather(0, levels[None, :])).sum()
 

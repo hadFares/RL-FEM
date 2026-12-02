@@ -41,3 +41,36 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
   Le maillage Gmsh domine. L'algorithme Delaunay (5) au lieu de Frontal-Delaunay (6) ne gagne
   que ~20 % et donne 11 % de nœuds en plus ; garder la session Gmsh ouverte ne gagne presque
   rien (0,32 contre 0,375 s en fin). Le mailleur reste celui de la v2.
+
+## T1. L niveaux de maillage
+
+- `src/mesh.py` : les tailles viennent de `config["niveaux"]["tailles_mm"]` (`level_sizes`,
+  vérifiées par `check_sizes` : strictement croissantes, au moins deux) ; `build_mesh(assembly,
+  levels, sizes)`. Niveau 0 = le plus fin = référence (`REFERENCE_LEVEL`). « Un nœud » n'est
+  qu'une taille plus grande que le domaine, en dernier ou absente. Les constantes FINE / COARSE /
+  ONE_NODE et `LEVEL_SIZES` sont supprimées (des alias auraient été trompeurs : le niveau 1 vaut
+  maintenant 2 mm au lieu de 5 mm).
+- `src/exhaustive.py` : `all_actions(n, L)`, `action_index(levels, L)` en base L.
+- `src/policy.py` : `rho` sort L scores, P de forme (L, n) ; `src/train.py` enregistre L dans
+  `model.pt` ; `src/train.py` et `src/evaluate.py` bouclent sur les niveaux (`frac_0` à
+  `frac_{L-1}`, `uniforme_0` à `uniforme_{L-1}`) au lieu de F / G / U.
+- À ce stade, la physique et la récompense restent celles de la v2 (T2 les remplace).
+- Supprimés (reposaient sur les tables v2 à 3 niveaux, sans objet en v3) : `src/calibration.py`
+  (règle de β de la nuit 1 ; T7 écrit la calibration v3), `scripts/analyse_v2.py`,
+  `scripts/diagnostic_suivi.py`, `scripts/ecarts_apparies.py`, `scripts/gradient_exact.py`,
+  `scripts/tables_entrainement.py`, `tests/acceptance/test_resultats.py` (formats de résultats
+  de la nuit 1). `scripts/bench.py` est adapté au minimum (T4 l'étend). Les scripts non suivis
+  de `plots/` (Fares) ne sont pas touchés ; ils utilisent l'ancienne interface.
+- Tests adaptés : niveaux par indice dans `test_env_unitaire`, `test_heat`, `test_v2`,
+  `test_evaluate`, `acceptance/test_env`, `acceptance/test_exhaustif`, `acceptance/_reference`.
+- Vérifications ajoutées (`tests/test_niveaux.py`, `tests/acceptance/test_graph_policy.py`,
+  `tests/acceptance/test_ppo.py`) :
+  - ✔ `action_index(all_actions(n, L)[k], L) == k` pour L ∈ {3, 5, 8} ;
+  - ✔ P de forme (L, n), colonnes de somme 1, |P − 1/L| < 0,01 à l'initialisation (L = 3, 5, 8) ;
+  - ✔ équivariance par permutation pour L = 5 (et traitement par blocs diagonaux) ;
+  - ✔ `joint_logprob` à L = 5 égal au calcul direct (à 1e-12) ;
+  - ✔ bandit synthétique à 5 niveaux (seuils −1,5 / −0,5 / 0,5 / 1,5, classes de 17 à 26 %) :
+    précision 0,84 et 0,82 (graines 0 et 1, 150 itérations) ; seuil du test 0,7 (hasard 0,2).
+    300 itérations ne font pas mieux (0,79 et 0,76) ;
+  - ✔ tailles strictement croissantes, niveau 0 = plus petite taille = référence.
+- `uv run pytest -q` : 57 réussis (81 s).
