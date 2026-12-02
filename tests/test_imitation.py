@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import torch
 
-from imitation_complete import loss_fn
+from imitation_complete import loss_fn, one_step_targets
 from oracle import plate_costs, run_oracle
 
 
@@ -35,6 +35,20 @@ def test_couts_par_plaque_recompense_separable():
     C = plate_costs(ev, "a", a, None)
     expected = np.array([[wi * (lv - t) ** 2 for wi, t in zip(w, target)] for lv in range(5)])
     assert C.shape == (5, 4) and np.allclose(C, expected)
+
+
+def test_professeur_un_pas_recompense_separable():
+    """Récompense séparable : les meilleurs changements depuis la base, appliqués ensemble, donnent
+    l'optimum, et les coûts décalés valent w_i (l - t_i)^2."""
+    target, w = (3, 0, 4, 1), (1.0, 0.5, 2.0, 0.1)
+    f = lambda a: -sum(wi * (x - t) ** 2 for wi, x, t in zip(w, a, target))  # noqa: E731
+    ev = FakeEvaluator(4, 5, f)
+    rec = one_step_targets(ev, ["a"], [ev.asm["a"]], 1, None)[0]
+    assert tuple(rec["action"]) == target
+    assert rec["r"] == 0.0 and rec["r_meilleur_uniforme"] == f((1, 1, 1, 1))
+    expected = np.array([[wi * (lv - t) ** 2 for wi, t in zip(w, target)] for lv in range(5)])
+    assert np.allclose(rec["couts"], expected)
+    assert rec["resolutions"] == 4 * 4 + 2
 
 
 def test_couts_positifs_au_point_final():

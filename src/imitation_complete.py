@@ -11,6 +11,11 @@ Remplace la version réduite (ND07 : 35 exemples, src/imitation.py --source cali
        C[l, i] = r(a*) - r(a* avec la plaque i au niveau l)     (>= 0, nul au niveau de a*),
    tous déjà dans le cache : la descente a essayé ces voisins avant de s'arrêter. Incrémental :
    relancer avec un n plus grand ne calcule que les graines manquantes.
+   Avec --un-pas (professeur « un pas », docs/plan_reparation_gnn.md, T1) : pas de descente.
+   Depuis le meilleur uniforme b de la calibration, C[l, i] = r(b) - r(b avec la plaque i au
+   niveau l), puis a* = argmin_l C (chaque plaque prend son meilleur changement, tous appliqués
+   ensemble) ; on garde C - min_l C (>= 0, nul au niveau de a*). n (L - 1) + 2 résolutions par
+   assemblage au lieu de ~430.
 
 2. apprentissage. La GNN (mêmes entrées, K = 11, 64 neurones) apprend à prédire, plaque par
    plaque, le niveau de a*, avec l'une des pertes :
@@ -56,7 +61,7 @@ from config import ROOT, load_config, physics_hash, results_dir
 from generator import generate_assembly
 from graph import FEATURES, build_graph
 from mesh import level_sizes
-from oracle import Evaluator, plate_costs, run_oracle
+from oracle import Evaluator, neighbors, plate_costs, run_oracle
 
 if __name__ != "__mp_main__":     # les processus de calcul (spawn) n'ont pas besoin de torch
     import torch
@@ -94,6 +99,23 @@ def read_calibration(cfg):
 
 
 # Étape 1 : cibles
+def one_step_targets(ev, keys, assemblies, base_level, rc):
+    """Professeur « un pas » : coûts par plaque autour de l'action uniforme au niveau base_level,
+    et l'action où chaque plaque prend son meilleur niveau (les autres restant à la base)."""
+    bases = [baselines.uniform_action(a, base_level) for a in assemblies]
+    # un seul appel pour tout le paquet : par assemblage, ~2 tâches seulement occuperaient les processus
+    ev.ensure((k, a) for k, b in zip(keys, bases) for a in [b] + neighbors(b, ev.L))
+    costs = [plate_costs(ev, k, b, rc) for k, b in zip(keys, bases)]
+    actions = [tuple(int(v) for v in C.argmin(0)) for C in costs]
+    ev.ensure(zip(keys, actions))
+    out = []
+    for k, b, C, a in zip(keys, bases, costs, actions):
+        r_a, r_b = ev.rewards(k, [a, b], rc)
+        out.append({"action": list(a), "r": float(r_a), "r_meilleur_uniforme": float(r_b),
+                    "resolutions": len({b, a, *neighbors(b, ev.L)}), "couts": (C - C.min(0)).tolist()})
+    return out
+
+
 def main_cibles(cfg, args, out):
     log = make_log(out / "cibles.log")
     rc = cfg["recompense"]
@@ -103,39 +125,51 @@ def main_cibles(cfg, args, out):
     lo, hi = cfg["graines"]["entrainement"]
     if args.n > hi - lo:
         raise SystemExit(f"--n au plus {hi - lo} (jeu d'entraînement)")
+    mode = "un_pas" if args.un_pas else "descente"
     t0 = time.time()
     with parallel.make_pool(args.processus or cfg["budget"]["processus"]) as pool:
         if path.exists():
             data = json.loads(path.read_text(encoding="utf-8"))
             if data["empreinte_physique"] != physics_hash(cfg) or data["poids"] != weights:
                 raise SystemExit(f"{path} vient d'une autre configuration : changer de --dossier")
+            if data.get("mode", "descente") != mode:
+                raise SystemExit(f"{path} contient des cibles du mode {data.get('mode', 'descente')} : changer de --dossier")
         else:
-            start, stats = args.depart, None
+            start, stats = (best_uniform, None) if args.un_pas else (args.depart, None)
             if start == "auto":
                 start, stats, _ = best_single_start(cfg, pool)
-            data = {"empreinte_physique": physics_hash(cfg), "poids": weights, "depart_unique": int(start),
-                    "choix_du_depart": stats, "meilleur_uniforme": best_uniform, "assemblages": {}}
+            data = {"empreinte_physique": physics_hash(cfg), "poids": weights, "mode": mode,
+                    "depart_unique": int(start), "choix_du_depart": stats, "meilleur_uniforme": best_uniform,
+                    "assemblages": {}}
         start = data["depart_unique"]
         todo = [s for s in range(lo, lo + args.n) if str(s) not in data["assemblages"]]
-        log(f"départ unique : niveau {start} ; {len(data['assemblages'])} assemblages déjà faits, {len(todo)} à faire")
+        log(f"mode {mode}, départ : niveau {start} ; {len(data['assemblages'])} assemblages déjà faits, "
+            f"{len(todo)} à faire")
         for c in range(0, len(todo), PAQUET):
             seeds = todo[c:c + PAQUET]
             ev = Evaluator(cfg, pool)
             assemblies = [generate_assembly(s, cfg["generateur"]) for s in seeds]
             keys = ev.add(assemblies)
-            res = run_oracle(ev, keys, {"gel": rc}, uniform_starts=[start])
-            uniforms = [baselines.uniform_action(a, best_uniform) for a in assemblies]
-            ev.ensure(zip(keys, uniforms))
-            for a, k, u in zip(assemblies, keys, uniforms):
-                o = res[(k, "gel")]
-                data["assemblages"][str(a.seed)] = {
-                    "action": list(o["action"]), "r": o["r"], "r_meilleur_uniforme": float(ev.rewards(k, [u], rc)[0]),
-                    "resolutions": o["resolutions"], "couts": plate_costs(ev, k, o["action"], rc).tolist()}
+            if args.un_pas:
+                for a, rec in zip(assemblies, one_step_targets(ev, keys, assemblies, start, rc)):
+                    data["assemblages"][str(a.seed)] = rec
+            else:
+                res = run_oracle(ev, keys, {"gel": rc}, uniform_starts=[start])
+                uniforms = [baselines.uniform_action(a, best_uniform) for a in assemblies]
+                ev.ensure(zip(keys, uniforms))
+                for a, k, u in zip(assemblies, keys, uniforms):
+                    o = res[(k, "gel")]
+                    data["assemblages"][str(a.seed)] = {
+                        "action": list(o["action"]), "r": o["r"],
+                        "r_meilleur_uniforme": float(ev.rewards(k, [u], rc)[0]),
+                        "resolutions": o["resolutions"], "couts": plate_costs(ev, k, o["action"], rc).tolist()}
             ev.save()
             write_json(path, data)
             done, minutes = c + len(seeds), (time.time() - t0) / 60
-            log(f"{done}/{len(todo)} assemblages ({ev.computed} résolutions pour ce paquet), {minutes:.0f} min, "
-                f"reste ~{minutes / done * (len(todo) - done):.0f} min")
+            gain = np.mean([data["assemblages"][str(s)]["r"] - data["assemblages"][str(s)]["r_meilleur_uniforme"]
+                            for s in seeds])
+            log(f"{done}/{len(todo)} assemblages ({ev.computed} résolutions pour ce paquet, gain moyen sur le "
+                f"meilleur uniforme {gain:+.4f}), {minutes:.0f} min, reste ~{minutes / done * (len(todo) - done):.0f} min")
     log(f"{len(data['assemblages'])} assemblages dans {path}")
 
 
@@ -237,7 +271,8 @@ def main_apprentissage(cfg, args, out):
     targets = {s: (torch.tensor(cibles[s]["action"], dtype=torch.long),
                    torch.tensor(cibles[s]["couts"], dtype=torch.float32)) for s in learn_all}
     target_levels = np.concatenate([cibles[s]["action"] for s in learn_all])
-    report = {"cibles": {"depart_unique": cibles_file["depart_unique"], "apprentissage": n_max, "arret": N_ARRET,
+    report = {"cibles": {"mode": cibles_file.get("mode", "descente"), "depart_unique": cibles_file["depart_unique"],
+                         "apprentissage": n_max, "arret": N_ARRET,
                          "niveaux": [float(np.mean(target_levels == lv)) for lv in range(L)],
                          "resolutions_moyennes": float(np.mean([cibles[s]["resolutions"] for s in cibles]))},
               "calibration_tenus_a_l_ecart": len(seeds_cal), "tailles": tailles, "pertes": {}}
@@ -331,6 +366,8 @@ def main():
     ap.add_argument("etape", choices=["cibles", "apprentissage"])
     ap.add_argument("--n", type=int, default=500, help="cibles : graines d'entraînement 0 à n - 1")
     ap.add_argument("--depart", default="1", help="cibles : niveau du départ unique (1 : choisi par la règle auto), ou auto")
+    ap.add_argument("--un-pas", action="store_true",
+                    help="cibles : professeur « un pas » depuis le meilleur uniforme, sans descente (--depart ignoré)")
     ap.add_argument("--pertes", default=",".join(PERTES), help="apprentissage : pertes essayées")
     ap.add_argument("--tailles", default=",".join(map(str, TAILLES)), help="apprentissage : points de la courbe")
     ap.add_argument("--dossier", default="results/v3/imitation_complete")
