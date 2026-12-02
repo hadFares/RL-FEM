@@ -1,0 +1,61 @@
+{
+  "_note": "Configuration de la v3 (docs/plan_complexification.md, section 1). Les valeurs de generateur (nombre, cote_mm, puissance_W, dT_crit_K, s0_mm) et recompense (beta, gamma) ne peuvent changer qu'en T7 (calibration). La configuration est gelée à la fin de T7 : voir gel.",
+  "niveaux": {
+    "tailles_mm": [1.0, 2.0, 4.0, 8.0, 1000.0],
+    "_note": "niveau 0 = le plus fin = référence ; 1000 = « un nœud » (plus grand que le domaine)"
+  },
+  "generateur": {
+    "n_range": [10, 12],
+    "composants": {
+      "nombre": [2, 8],
+      "cote_mm": [2, 10],
+      "marge_bord_mm": 1,
+      "puissance_W": [0.05, 3.0]
+    },
+    "dT_crit_K": [15.0, 60.0],
+    "T_inf_C": [15.0, 35.0],
+    "convection": {
+      "h0_W_m2K": [20.0, 100.0],
+      "s0_mm": [5.0, 50.0]
+    }
+  },
+  "recompense": {
+    "alpha": 1.0,
+    "beta": 30.0,
+    "gamma": 2.0,
+    "delta_K": 5.0,
+    "tau_K": 2.0,
+    "exposant_tps": 1.5
+  },
+  "ppo": {
+    "B": 16,
+    "G": 16,
+    "epochs": 4,
+    "minibatch": 64,
+    "clip": 0.2,
+    "lr": 0.0003,
+    "entropie": 0.1365,
+    "_entropie": "0,2 x ln 3 / ln 5 : bonus v2 rapporté à l'entropie maximale par plaque (ln 5 au lieu de ln 3)",
+    "grad_clip": 0.5,
+    "normalisation_avantages": "groupe",
+    "eps_avantages": 0.0001
+  },
+  "politique": {
+    "cachee": 64
+  },
+  "K": 11,
+  "graines": {
+    "entrainement": [0, 2000],
+    "calibration": [500000, 500100],
+    "test": [600000, 600100],
+    "validation_oracle": [700000, 700020]
+  },
+  "budget": {
+    "iterations": 6000,
+    "minutes_entrainement": 240,
+    "tranche_minutes": 60,
+    "processus": 7
+  },
+  "dossier_resultats": "results/v3",
+  "dossier_figures": "figures/v3"
+}
