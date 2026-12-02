@@ -1,21 +1,21 @@
-"""Évaluation sur le jeu de test (docs/consignes_nuit.md §7).
+"""T11 : évaluation sur le jeu de test (docs/plan_complexification.md, T11). Relançable : les
+termes de chaque (assemblage, action) sont relus dans le cache, seules les actions nouvelles sont
+résolues.
 
-Méthodes : politique GNN déterministe (argmax plaque par plaque), chaque action uniforme,
-politique aléatoire uniforme et optimum exhaustif. Toutes les actions des assemblages de test
-(n <= n_max_exhaustif) sont résolues une fois (tables exhaustives, gardées en cache) ; chaque
-méthode est ensuite lue dans ces tables. Pour la politique aléatoire, on prend l'espérance exacte
-(moyenne sur les L^n actions).
+Méthodes : oracle (départs uniformes + action de la GNN PPO), meilleur uniforme (niveau choisi en
+calibration), chaque uniforme, H1 et H2 (réglages de la calibration), aléatoire (64 tirages par
+assemblage), GNN PPO (argmax), GNN PPO stochastique (16 tirages), GNN par imitation, GNN par
+imitation sans graphe.
 
-Mesures, moyennes sur les assemblages : r, Tps, Err, Seuil ; taux de dépassements manqués =
-plaques avec M_f > T_crit et M_g <= T_crit, rapportées aux plaques avec M_f > T_crit ; taux de
-fausses alertes = plaques avec M_f <= T_crit et M_g > T_crit, rapportées aux plaques avec
-M_f <= T_crit ; justesse du verdict = part des assemblages où « au moins une pièce dépasse »
-reçoit la même réponse qu'en tout fin ; écart à l'optimum = r(optimum) - r(méthode).
+Mesures, en moyenne sur les assemblages (moyenne des tirages pour les méthodes stochastiques) :
+r, Tps, Err (relatif et en K), Seuil, part de la marge, niveaux utilisés ; par composant, taux de
+dépassements manqués (M_f > T_crit >= M_g, rapporté aux composants avec M_f > T_crit) et de
+fausses alertes (M_f <= T_crit < M_g, rapporté aux composants avec M_f <= T_crit) ; justesse du
+verdict par assemblage (« au moins un composant dépasse » comme en référence). Écarts appariés
+avec erreurs types ; ventilation par n.
 
-Lancer avec : uv run python src/evaluate.py [--tables-seulement] [--processus 5]
-Écrit results/eval.json, figures/courbes_entrainement.png et figures/erreur_cout.png.
-v2 : NUIT_CONFIG=config/v2.json -> dossiers "dossier_resultats" et "dossier_figures" de la
-configuration, récompense de la v2 (lue dans les mêmes tables, sans nouvelle résolution).
+Lancer avec : uv run python src/evaluate.py [--processus 7] [--ppo results/v3/ppo]
+Écrit results/v3/eval.json et figures/v3/{erreur_cout, courbes_entrainement, niveaux}.png.
 """
 
 import parallel  # noqa: F401  (un seul fil BLAS, avant numpy)
@@ -23,149 +23,146 @@ import parallel  # noqa: F401  (un seul fil BLAS, avant numpy)
 import argparse
 import csv
 import json
-import pickle
-from pathlib import Path
 
 import numpy as np
 
-import env
-from exhaustive import action_index, evaluate_all_task, rewards
+import baselines
+from config import ROOT, figures_dir, load_config, physics_hash, results_dir
 from generator import generate_assembly
-from graph import build_graph, u_features
+from graph import build_graph
 from mesh import level_sizes
+from oracle import Evaluator, run_oracle
 
-if __name__ != "__mp_main__":   # les processus de calcul (spawn) n'ont pas besoin de torch
+if __name__ != "__mp_main__":
     import torch
 
     from policy import make_policy
 
-ROOT = Path(__file__).resolve().parents[1]
-RESULTS = ROOT / "results"
-FIGURES = ROOT / "figures"
-TABLES = RESULTS / "cache" / "tables_test.pkl"
-L = len(level_sizes())   # nombre de niveaux de maillage (config/v3.json)
-UNIFORMS = [f"uniforme_{lv}" for lv in range(L)]
-METHODS = ["gnn", "gnn_stochastique"] + UNIFORMS + ["aleatoire", "optimum"]
+N_STOCHASTIC = 16
 
 
-def test_tables(cfg, processes):
-    """Tables exhaustives des assemblages de test, calculées une fois puis lues dans le cache."""
-    seeds = list(range(*cfg["graines"]["test"]))
-    tables = pickle.loads(TABLES.read_bytes()) if TABLES.exists() else {}
-    todo = [s for s in seeds if s not in tables]
-    if todo:
-        TABLES.parent.mkdir(parents=True, exist_ok=True)
-        with parallel.make_pool(processes) as pool:
-            tasks = [(cfg["n_range"], s) for s in todo]
-            for k, t in enumerate(pool.imap_unordered(evaluate_all_task, tasks), 1):
-                tables[t["seed"]] = t
-                if k % 10 == 0 or k == len(todo):
-                    TABLES.write_bytes(pickle.dumps(tables))
-                    print(f"tables exhaustives : {len(tables)}/{len(seeds)}", flush=True)
-    return [tables[s] for s in seeds]
-
-
-def set_output(cfg):
-    global RESULTS, FIGURES
-    RESULTS = ROOT / cfg.get("dossier_resultats", "results")
-    FIGURES = ROOT / cfg.get("dossier_figures", "figures")
-
-
-def load_policy(path=None):
-    m = torch.load(path or RESULTS / "model.pt", weights_only=False)
-    policy = make_policy(m["in_dim"], m["K"], m["hidden"], m.get("L", 3))
+def load_policy(path):
+    m = torch.load(path, weights_only=False)
+    policy = make_policy(m["in_dim"], m["K"], m["hidden"], m["L"])
     policy.load_state_dict(m["state_dict"])
-    policy.entrees = m.get("entrees", "base")
-    return policy.eval()
+    return policy.eval(), m
 
 
-def gnn_probs(policy, assemblies):
-    """Matrices P (L, n) de la politique pour chaque assemblage."""
+def gnn_probs(policy, assemblies, adjacency=True):
     out = []
     with torch.no_grad():
-        for asm in assemblies:
-            A, X = build_graph(asm)
-            if getattr(policy, "entrees", "base") == "plus_U":
-                X = np.hstack([X, u_features(asm)])
-            P = policy(torch.tensor(A, dtype=torch.float32), torch.tensor(X, dtype=torch.float32))
-            out.append(P.numpy().astype(float))
+        for a in assemblies:
+            A, X = build_graph(a)
+            A = A if adjacency else np.zeros_like(A)
+            out.append(policy(torch.tensor(A, dtype=torch.float32), torch.tensor(X, dtype=torch.float32)).numpy())
     return out
 
 
-def product_law(P, actions):
-    """pi(a | s) = prod_i P[a_i, i] pour chaque ligne de actions (m, n) : loi produit (F4)."""
-    return np.prod(P[actions, np.arange(P.shape[1])], axis=1)
+def sample(P, count, seed):
+    rng = np.random.default_rng(seed)
+    cum = P.cumsum(0)                                       # (L, n)
+    u = rng.random((count, P.shape[1]))
+    return [tuple(int(v) for v in (u[c][None, :] > cum).sum(0).clip(0, P.shape[0] - 1)) for c in range(count)]
 
 
-def metrics(tables, choice, cfg):
-    """choice[k] pour tables[k] : indice de l'action choisie, None pour la loi uniforme, ou un
-    vecteur de probabilités sur les L^n actions (espérance exacte d'une politique stochastique)."""
-    r, tps, err, err_rel, seuil, gap, verdict = [], [], [], [], [], [], []
-    missed = exceed = false_alarm = safe = 0.0
-    for t, c in zip(tables, choice):
-        rr = rewards(t, cfg)
-        if c is None:
-            w = np.full(len(rr), 1 / len(rr))
-        elif np.ndim(c) == 0:
-            w = np.zeros(len(rr))
-            w[c] = 1.0
-        else:
-            w = np.asarray(c, dtype=float)
-        hot_f = t["Mf"] > t["T_crit"]
-        hot_g = t["Mg"] > t["T_crit"]                               # (L^n, n)
-        missed += w @ (hot_f & ~hot_g).sum(1)
-        false_alarm += w @ (~hot_f & hot_g).sum(1)
+def metrics(ev, keys, actions, rc, L):
+    """actions[i] : liste d'actions de l'assemblage keys[i] (une seule pour une méthode déterministe)."""
+    per = {f: [] for f in ("r", "tps", "err", "err_K", "seuil", "verdict")}
+    missed = exceed = false = safe = 0.0
+    levels = np.zeros(L)
+    for k, acts in zip(keys, actions):
+        d = ev.details(k, acts, rc)
+        info = ev.info[k]
+        for f in ("r", "tps", "err", "err_K", "seuil"):
+            per[f].append(float(np.mean(d[f])))
+        hot_f = info.Mf > info.T_crit
+        hot_g = d["Mg"] > info.T_crit                       # (tirages, m)
+        missed += float(np.mean((hot_f & ~hot_g).sum(1)))
+        false += float(np.mean((~hot_f & hot_g).sum(1)))
         exceed += hot_f.sum()
         safe += (~hot_f).sum()
-        verdict.append(w @ (hot_g.any(1) == hot_f.any()))
-        r.append(w @ rr)
-        tps.append(w @ t["tps"])
-        err.append(w @ t["err"])
-        err_rel.append(w @ (t["err"] / t["dT_f"]))
-        seuil.append(w @ t["seuil"])
-        gap.append(rr.max() - w @ rr)
-    return {"r": float(np.mean(r)), "tps": float(np.mean(tps)), "err": float(np.mean(err)),
-            "err_relatif": float(np.mean(err_rel)),
-            "seuil": float(np.mean(seuil)),
-            "taux_depassements_manques": float(missed / exceed) if exceed else 0.0,
-            "taux_fausses_alertes": float(false_alarm / safe) if safe else 0.0,
-            "justesse_verdict": float(np.mean(verdict)), "ecart_optimum": float(np.mean(gap)),
-            "r_par_assemblage": [float(x) for x in r]}
+        per["verdict"].append(float(np.mean(hot_g.any(1) == hot_f.any())))
+        levels += np.bincount(np.concatenate([np.asarray(a) for a in acts]), minlength=L) / len(acts)
+    out = {f: float(np.mean(v)) for f, v in per.items()}
+    out.update(taux_depassements_manques=missed / exceed if exceed else 0.0,
+               taux_fausses_alertes=false / safe if safe else 0.0,
+               justesse_verdict=out.pop("verdict"), niveaux=[float(x) for x in levels / levels.sum()])
+    return out, np.array(per["r"])
 
 
-def pareto_front(tables, n_points=60, relative=False):
-    """Front (Tps, Err) moyen : pour chaque poids lam, chaque assemblage prend l'action qui
-    minimise Tps + lam Err, puis on moyenne sur les assemblages. relative : Err / Delta T_f."""
-    front = []
-    for lam in np.logspace(-4, 6, n_points):
-        errs = [t["err"] / t["dT_f"] if relative else t["err"] for t in tables]
-        picks = [int(np.argmin(t["tps"] + lam * e)) for t, e in zip(tables, errs)]
-        front.append((float(np.mean([t["tps"][i] for t, i in zip(tables, picks)])),
-                      float(np.mean([e[i] for e, i in zip(errs, picks)]))))
-    return sorted(set(front))
+def paired(a, b):
+    d = a - b
+    return {"ecart": float(d.mean()), "erreur_type": float(d.std(ddof=1) / np.sqrt(len(d))),
+            "z": float(d.mean() / (d.std(ddof=1) / np.sqrt(len(d)))) if d.std() > 0 else 0.0,
+            "meilleur": int((d > 1e-12).sum()), "moins_bon": int((d < -1e-12).sum())}
 
 
-def plot_training():
+def plot_error_cost(results, figures, best_uniform, L):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    with open(RESULTS / "train_log.csv", newline="", encoding="utf-8") as f:
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6))
+    for ax, key, label in ((axes[0], "err", "Err relatif (Err / ΔT_f)"), (axes[1], "err_K", "Err [K]")):
+        u = [results[f"uniforme_{lv}"] for lv in range(L)]
+        ax.plot([v["tps"] for v in u], [v[key] for v in u], "-", color="0.6", lw=1, zorder=1)
+        for i, (name, v) in enumerate(results.items()):
+            marker = "D" if name.startswith("uniforme") else "*" if "gnn" in name else "o"
+            ax.scatter(v["tps"], v[key], s=120 if marker == "*" else 60, marker=marker, color=f"C{i % 10}", zorder=3,
+                       label=f"{name} (r = {v['r']:.3f})")
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xlabel("Tps = (N / N_f)^1.5, moyenne sur le test")
+        ax.set_ylabel(f"{label}, moyenne sur le test")
+        ax.grid(alpha=0.3, which="both")
+    axes[0].legend(fontsize=7, loc="upper right")
+    axes[0].set_title(f"Front erreur–coût (gris : actions uniformes ; meilleur uniforme = niveau {best_uniform})")
+    axes[1].set_title("Même chose, erreur en kelvins")
+    fig.tight_layout()
+    fig.savefig(figures / "erreur_cout.png", dpi=120)
+    plt.close(fig)
+
+
+def plot_levels(results, figures, names, L):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(10, 4.5))
+    width = 0.8 / len(names)
+    for i, name in enumerate(names):
+        ax.bar(np.arange(L) + i * width, results[name]["niveaux"], width, label=name)
+    ax.set_xticks(np.arange(L) + 0.4 - width / 2, [f"niveau {lv}" for lv in range(L)])
+    ax.set_ylabel("part des plaques")
+    ax.set_title("Usage des niveaux sur le test")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(figures / "niveaux.png", dpi=120)
+    plt.close(fig)
+
+
+def plot_training(run_dir, figures, L):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    with open(run_dir / "train_log.csv", newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
+    with open(run_dir / "train_eval.csv", newline="", encoding="utf-8") as f:
+        ev = list(csv.DictReader(f))
     last = max(int(r["relance"]) for r in rows)
     rows = [r for r in rows if int(r["relance"]) == last]
+    ev = [r for r in ev if int(r["relance"]) == last]
     it = np.array([int(r["iter"]) for r in rows])
     col = lambda k: np.array([float(r[k]) for r in rows])  # noqa: E731
-    smooth = lambda x, w=25: np.convolve(x, np.ones(w) / w, mode="valid")  # noqa: E731
-    its = it[len(it) - len(smooth(col("r_moy"))):]
-    with open(RESULTS / "train_eval.csv", newline="", encoding="utf-8") as f:
-        ev = [r for r in csv.DictReader(f) if int(r["relance"]) == last]
-
+    w = 50
+    smooth = lambda x: np.convolve(x, np.ones(w) / w, mode="valid")  # noqa: E731
+    its = it[w - 1:]
     fig, ax = plt.subplots(2, 2, figsize=(13, 8))
-    ax[0, 0].plot(it, col("r_moy"), color="0.8", lw=0.6, label="r moyen du lot (tirages)")
-    ax[0, 0].plot(its, smooth(col("r_moy")), color="C0", label="moyenne glissante (25 it.)")
-    ax[0, 0].plot([int(r["iter"]) for r in ev], [float(r["r_deterministe"]) for r in ev], "o-", color="C3",
-                  ms=3, label="politique déterministe, 50 assemblages d'entraînement")
+    ax[0, 0].plot(it, col("r_moy"), color="0.8", lw=0.5, label="r moyen du lot (tirages)")
+    ax[0, 0].plot(its, smooth(col("r_moy")), color="C0", label=f"moyenne glissante ({w} it.)")
+    ax[0, 0].plot([int(r["iter"]) for r in ev], [float(r["r_deterministe"]) for r in ev], "o-", color="C3", ms=3,
+                  label="politique déterministe, 50 assemblages de suivi")
     ax[0, 0].set_title("Récompense")
     ax[0, 0].legend(fontsize=8)
     for k, c in (("tps", "C0"), ("err", "C1"), ("seuil", "C2")):
@@ -183,103 +180,95 @@ def plot_training():
         a.set_xlabel("itération")
         a.grid(alpha=0.3)
     fig.tight_layout()
-    fig.savefig(FIGURES / "courbes_entrainement.png", dpi=120)
-    plt.close(fig)
-
-
-def plot_error_cost(results, fronts):
-    """fronts : {"err": front en K, "err_relatif": front en erreur relative}."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    styles = {"gnn": ("*", "C3", 220), "gnn_stochastique": ("P", "C3", 90), "gnn_nuit1": ("*", "C4", 120), "gnn_v2": ("*", "C5", 120), "gnn_ablation": ("*", "C9", 120),
-              **{u: ("D", f"C{lv}", 70) for lv, u in enumerate(UNIFORMS)},
-              "aleatoire": ("x", "C7", 80), "optimum": ("o", "C1", 80)}
-    fig, axes = plt.subplots(1, 2, figsize=(15, 6))
-    for ax, key, label, lin in ((axes[0], "err", "Err [K]", 1e-3), (axes[1], "err_relatif", "Err / ΔT_f", 1e-5)):
-        ax.plot(*zip(*fronts[key]), "-", color="0.5", lw=1.5, label="front de Pareto exhaustif (moyenne)")
-        for name, (m, c, s) in styles.items():
-            if name not in results:
-                continue
-            v = results[name]
-            ax.scatter(v["tps"], v[key], marker=m, color=c, s=s, zorder=3, label=f"{name} (r = {v['r']:.3f})")
-        ax.set_xscale("log")
-        ax.set_yscale("symlog", linthresh=lin)
-        ax.set_ylim(bottom=0)
-        ax.set_xlabel("Tps = (N / N_f)^1.5, moyenne sur le jeu de test")
-        ax.set_ylabel(f"{label}, moyenne sur le jeu de test")
-        ax.grid(alpha=0.3, which="both")
-        ax.legend(fontsize=8)
-    axes[0].set_title("Courbe erreur–coût, erreur en kelvins (jeu de test)")
-    axes[1].set_title("Courbe erreur–coût, erreur relative (jeu de test)")
-    fig.tight_layout()
-    fig.savefig(FIGURES / "erreur_cout.png", dpi=120)
+    fig.savefig(figures / "courbes_entrainement.png", dpi=120)
     plt.close(fig)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tables-seulement", action="store_true")
     ap.add_argument("--processus", type=int)
-    ap.add_argument("--autre-modele", action="append", default=[], metavar="NOM=CHEMIN",
-                    help="politique supplémentaire évaluée en argmax (ex. gnn_nuit1=results/model.pt)")
+    ap.add_argument("--ppo", default="results/v3/ppo", help="dossier de l'entraînement PPO évalué")
+    ap.add_argument("--imitation", default="results/v3/imitation")
+    ap.add_argument("--sortie", default=None, help="fichier de résultats (défaut : results/v3/eval.json)")
+    ap.add_argument("--departs", default=None, help="départs uniformes de l'oracle, ex. 1,2,3 (ND09)")
+    ap.add_argument("--aleatoire", type=int, default=baselines.N_RANDOM, help="tirages de la politique aléatoire")
     args = ap.parse_args()
-    cfg = env.load_config()
-    set_output(cfg)
-    tables = test_tables(cfg, args.processus or cfg["budget"]["processus"])
-    if args.tables_seulement:
-        return
+    starts = [int(x) for x in args.departs.split(",")] if args.departs else None
+    cfg = load_config()
+    if "gel" not in cfg or cfg["gel"]["empreinte_physique"] != physics_hash(cfg):
+        raise SystemExit("la configuration doit être gelée (T7) avant l'évaluation")
+    rc, L = cfg["recompense"], len(level_sizes(cfg))
+    cal = json.loads((results_dir(cfg) / "calibration.json").read_text(encoding="utf-8"))["final"]
+    best = cal["meilleur_uniforme"]
+    test = [generate_assembly(s, cfg["generateur"]) for s in range(*cfg["graines"]["test"])]
 
-    n_range = tuple(cfg["n_range"])
-    assemblies = [generate_assembly(n_range, t["seed"]) for t in tables]
-    policy = load_policy()
-    probs = gnn_probs(policy, assemblies)
-    gnn = [P.argmax(0).tolist() for P in probs]
-    choices = {
-        "gnn": [action_index(a, L) for a in gnn],
-        "gnn_stochastique": [product_law(P, t["actions"]) for P, t in zip(probs, tables)],
-        **{u: [action_index([lv] * len(t["Mf"]), L) for t in tables] for lv, u in enumerate(UNIFORMS)},
-        "aleatoire": [None] * len(tables),
-        "optimum": [int(np.argmax(rewards(t, cfg))) for t in tables],
-    }
-    methods = list(METHODS)
-    for spec in args.autre_modele:
-        name, path = spec.split("=", 1)
-        other = [P.argmax(0).tolist() for P in gnn_probs(load_policy(ROOT / path), assemblies)]
-        choices[name] = [action_index(a, L) for a in other]
-        methods.insert(2, name)
-    results = {name: metrics(tables, choices[name], cfg) for name in methods}
+    ppo_policy, _ = load_policy(ROOT / args.ppo / "model.pt")
+    P_ppo = gnn_probs(ppo_policy, test)
+    gnn = [tuple(int(v) for v in P.argmax(0)) for P in P_ppo]
+    imit, _ = load_policy(ROOT / args.imitation / "model.pt")
+    imit_ng, _ = load_policy(ROOT / args.imitation / "model_sans_graphe.pt")
 
-    levels = np.concatenate(gnn)
-    opt_levels = np.concatenate([t["actions"][i] for t, i in zip(tables, choices["optimum"])])
-    sizes = np.array([len(t["Mf"]) for t in tables])
-    par_n = {str(n): {name: float(np.mean([r for r, s in zip(results[name]["r_par_assemblage"], sizes) if s == n]))
-                      for name in methods} for n in sorted(set(sizes))}
-    front = pareto_front(tables)
-    fronts = {"err": front, "err_relatif": pareto_front(tables, relative=True)}
+    with parallel.make_pool(args.processus or cfg["budget"]["processus"]) as pool:
+        ev = Evaluator(cfg, pool)
+        keys = ev.add(test)
+        res = run_oracle(ev, keys, {"gel": rc}, extra_starts={k: [a] for k, a in zip(keys, gnn)},
+                         uniform_starts=starts)
+        est = pool.map(baselines.h2_estimates_task, [(a, cfg) for a in test], chunksize=1)
+        methods = {
+            "oracle": [[res[(k, "gel")]["action"]] for k in keys],
+            "meilleur_uniforme": [[baselines.uniform_action(a, best)] for a in test],
+            **{f"uniforme_{lv}": [[baselines.uniform_action(a, lv)] for a in test] for lv in range(L)},
+            "H1": [[baselines.h1_action(a, *cal["H1"])] for a in test],
+            "H2": [[baselines.h2_action(a, e[0], *cal["H2"])] for a, e in zip(test, est)],
+            "aleatoire": [baselines.random_actions(a, L, args.aleatoire) for a in test],
+            "gnn_ppo": [[a] for a in gnn],
+            "gnn_ppo_stochastique": [sample(P, N_STOCHASTIC, a.seed) for P, a in zip(P_ppo, test)],
+            "gnn_imitation": [[tuple(int(v) for v in P.argmax(0))] for P in gnn_probs(imit, test)],
+            "gnn_imitation_sans_graphe": [[tuple(int(v) for v in P.argmax(0))]
+                                          for P in gnn_probs(imit_ng, test, adjacency=False)],
+        }
+        ev.ensure((k, a) for acts in methods.values() for k, al in zip(keys, acts) for a in al)
+        ev.save()
+
+    results, per_asm = {}, {}
+    for name, acts in methods.items():
+        results[name], per_asm[name] = metrics(ev, keys, acts, rc, L)
+    margin = results["oracle"]["r"] - results["meilleur_uniforme"]["r"]
+    for name, v in results.items():
+        v["part_de_la_marge"] = (v["r"] - results["meilleur_uniforme"]["r"]) / margin
+    sizes = np.array([len(a.plates) for a in test])
+    by_n = {}
+    for n in sorted(set(sizes)):
+        m = sizes == n
+        mu, mo = per_asm["meilleur_uniforme"][m].mean(), per_asm["oracle"][m].mean()
+        by_n[str(n)] = {"n_assemblages": int(m.sum()),
+                        **{name: {"r": float(r[m].mean()), "part_de_la_marge": float((r[m].mean() - mu) / (mo - mu))}
+                           for name, r in per_asm.items()}}
+    pairs = {f"gnn_ppo - {other}": paired(per_asm["gnn_ppo"], per_asm[other])
+             for other in ("meilleur_uniforme", "H1", "H2", "gnn_imitation", "gnn_ppo_stochastique", "aleatoire")}
+    pairs["gnn_imitation - gnn_imitation_sans_graphe"] = paired(per_asm["gnn_imitation"],
+                                                                per_asm["gnn_imitation_sans_graphe"])
     out = {
-        "graines_test": cfg["graines"]["test"],
-        "n_range": list(n_range),
-        "n_assemblages": len(tables),
-        "n_max_exhaustif": cfg["n_max_exhaustif"],
-        "n_exhaustif": len(tables),
-        "methodes": {k: {m: v for m, v in d.items() if m != "r_par_assemblage"} for k, d in results.items()},
-        "ecart_optimum": {k: d["ecart_optimum"] for k, d in results.items()},
-        "r_par_n": par_n,
-        "repartition_niveaux": {
-            "gnn": {str(lv): float(np.mean(levels == lv)) for lv in range(L)},
-            "optimum": {str(lv): float(np.mean(opt_levels == lv)) for lv in range(L)},
-        },
-        "gnn_egal_optimum": float(np.mean([g == o for g, o in zip(choices["gnn"], choices["optimum"])])),
-        "front_pareto": front,
-        "actions_gnn": {str(t["seed"]): a for t, a in zip(tables, gnn)},
+        "empreinte_physique": physics_hash(cfg), "graines_test": cfg["graines"]["test"], "n_assemblages": len(test),
+        "poids": {"beta": rc["beta"], "gamma": rc["gamma"]}, "meilleur_uniforme": best,
+        "departs_uniformes_oracle": starts, "tirages_aleatoire": args.aleatoire,
+        "marge_relative": margin / abs(results["meilleur_uniforme"]["r"]),
+        "methodes": results, "ecarts_apparies": pairs, "par_n": by_n,
+        "oracle_depart_gnn_gagnant": int(sum(res[(k, "gel")]["depart"] == g for k, g in zip(keys, gnn))),
+        "oracle_resolutions_moyennes": float(np.mean([res[(k, "gel")]["resolutions"] for k in keys])),
+        "gnn_egal_oracle": float(np.mean([g == res[(k, "gel")]["action"] for k, g in zip(keys, gnn)])),
+        "H2_tps_resolution_grossiere": float(np.mean([(e[1] / ev.info[k].N_f) ** 1.5 for e, k in zip(est, keys)])),
+        "actions": {name: {str(a.seed): [list(x) for x in al] for a, al in zip(test, acts)}
+                    for name, acts in methods.items() if name not in ("aleatoire", "gnn_ppo_stochastique")},
     }
-    (RESULTS / "eval.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
-    FIGURES.mkdir(parents=True, exist_ok=True)
-    plot_training()
-    plot_error_cost(results, fronts)
-    print(json.dumps({k: v for k, v in out.items() if k not in ("actions_gnn", "front_pareto")}, indent=2))
+    path = ROOT / args.sortie if args.sortie else results_dir(cfg) / "eval.json"
+    path.write_text(json.dumps(out, indent=2), encoding="utf-8")
+    figures = figures_dir(cfg)
+    figures.mkdir(parents=True, exist_ok=True)
+    plot_error_cost(results, figures, best, L)
+    plot_levels(results, figures, ["oracle", "gnn_ppo", "gnn_imitation", "H2", "meilleur_uniforme"], L)
+    plot_training(ROOT / args.ppo, figures, L)
+    print(json.dumps({k: v for k, v in out.items() if k != "actions"}, indent=1))
 
 
 if __name__ == "__main__":

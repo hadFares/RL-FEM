@@ -17,6 +17,8 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
 | ND07 | T9 | imitation sur les 50 assemblages de calibration de T7, dont l'action de l'oracle est déjà calculée (35 apprentissage, 5 arrêt précoce, 10 tenus à l'écart), au lieu de 350 assemblages d'entraînement | 350 oracles = ~700 000 résolutions (~4 h) ; même la variante à départ unique (~75 min) ne tenait plus dans le délai ; la règle « < 30 % → revoir les entrées » n'est pas appliquée (pas le temps de refaire T6) |
 | ND08 | T11 | politique aléatoire : 16 tirages par assemblage au lieu de 64 | délai |
 | ND09 | T8, T11 | oracle sur le test avec les départs uniformes 1, 2, 3 (+ l'action de la GNN en T11) au lieu des 5 | délai : l'oracle complet du test aurait demandé ~2 h de plus ; sur les 50 assemblages de calibration, {1, 2, 3} retrouve l'oracle complet dans 98 % des cas, perte moyenne 0,01 % de la marge ({1, 3} : 88 %, 0,23 % ; {1} seul : 74 %, 0,56 %) |
+| ND10 | T10 | relance 1 de PPO (règle « pas d'apprentissage ») à l'itération 1 500 : politique neuve, lr = 1e-3 au lieu de 3e-4 | à l'itération 1 500, r déterministe sur les 50 assemblages de suivi = −0,362, moins bien que le meilleur uniforme (−0,264) ; relance à 72,7 min cumulées, il reste ~47 min de budget (ND06) |
+| ND11 | T10 | seconde relance « pas d'apprentissage » (erreur de mise en œuvre : la règle se redéclenchait à l'itération 1 500 de chaque entraînement, même avec lr déjà à 1e-3) ; la politique du deuxième entraînement est perdue ; le troisième entraînement (lr 1e-3) reçoit 25 min de plus (budget 145 min au lieu de 120) | à 117,7 min, deuxième entraînement à r déterministe −0,317 sur le suivi ; sans ces 25 min, le modèle final n'aurait eu que ~70 itérations ; règle corrigée dans `src/train.py` (une seule fois) |
 
 ## T0. Préalables (1er décembre 2026)
 
@@ -377,3 +379,87 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
   représentation** ; elle ne permet aucune conclusion sur les entrées ou sur le graphe (en v2,
   200 exemples suffisaient pour 54 % de la marge). La règle « < 30 % → revoir les entrées » n'est
   pas appliquée (ND07). Les deux modèles sont gardés et évalués sur le test en T11.
+
+## T10. Entraînement PPO
+
+- `src/train.py` réécrit pour la v3 (committé par Fares, `1d37ab9`) : jeu fixe des 2 000
+  assemblages d'entraînement, B = 16, **G = 8 (ND01)**, 4 passes, mini-lots de 64, écrêtage 0,2,
+  lr 3e-4, grad_clip 0,5, avantages leave-one-out normalisés par assemblage, bonus 0,1365 sur
+  l'entropie de la loi jointe ; GNN K = 11, 64 neurones, 24 entrées (T6). Termes en cache mémoire,
+  résolutions sur 10 processus (ND02). Tranches de 60 min au plus avec `--resume`, PID dans
+  `results/v3/train.pid`. **Budget ramené à 120 min (ND06)**.
+- Journal toutes les 100 itérations (`results/v3/ppo/train_eval.csv`) : fraction de chaque niveau
+  (moyenne des 100 itérations), entropie par plaque, r déterministe sur les 50 assemblages de
+  suivi (graines 0 à 49), résolutions nouvelles par itération (128 sur 128 : le cache ne sert
+  presque jamais, comme prévu par le plan).
+- Règles de relance, automatiques :
+  - effondrement : seuls les niveaux 1 à 4 sont surveillés (le niveau 0 sert dans 4,0 % des choix
+    de l'oracle en calibration, sous 5 %). Le niveau 4 est tombé vers 1 % des tirages dès
+    l'itération ~80, mais il a oscillé autour de 1 % (69 % des itérations sous 1 % entre 100 et
+    640) sans jamais rester dessous 500 itérations de suite : pas de relance ;
+  - **pas d'apprentissage** : à l'itération 1 500 (72,7 min), r déterministe sur le suivi =
+    −0,362 contre −0,264 pour le meilleur uniforme → **relance 1 (ND10)** : politique neuve,
+    lr = 1e-3, ~47 min de budget restant.
+  - deuxième relance, à l'itération 1 500 du deuxième entraînement (117,7 min ; r déterministe
+    −0,317) : **erreur de mise en œuvre (ND11)**, la règle se redéclenchait alors que lr valait
+    déjà 1e-3. Elle a remplacé la politique du deuxième entraînement par une politique neuve.
+    Le troisième entraînement a reçu 25 min de plus (budget 145 min) ; règle corrigée (une seule
+    fois).
+- Actions uniformes sur les 50 assemblages de suivi : −1,000 / **−0,264** / −0,362 / −0,695 /
+  −2,324 (tout à 1, 2, 4, 8 mm, un nœud).
+- Entraînement 1 (lr 3e-4) : r déterministe sur le suivi −0,695 (itération 1, = tout à 8 mm),
+  puis **−0,362 (= tout à 4 mm) à presque toutes les mesures**, au mieux −0,326 (itération 900).
+  Entraînement 2 (lr 1e-3) : −0,264 à l'itération 1 (= tout à 2 mm), puis −0,362 presque partout,
+  au mieux −0,308 (800), −0,317 à 1 500. **L'argmax de la politique est resté une action
+  uniforme** : la politique a appris une loi des niveaux commune à toutes les plaques (tirages
+  ~31 % niveau 1, ~47 % niveau 2, ~20 % niveau 3, ~1 % niveaux 0 et 4 ; entropie par plaque
+  1,61 → ~1,05–1,10), pas où raffiner. r moyen des tirages : −0,384 sur les 200 premières
+  itérations, −0,360 sur les 200 dernières (entraînement 1).
+- Itérations à ~10 s tant que l'oracle du test tournait en même temps, puis 1,7–1,9 s.
+- Entraînement 3 (lr 1e-3, 117,7 → 145,3 min) : 891 itérations ; r déterministe sur le suivi
+  −0,362 (= tout à 4 mm) à **toutes** les mesures ; fin à −0,362.
+- Bilan (`results/v3/ppo/train_summary.json`) : arrêt « budget », 145,3 min, 2 relances.
+  ✔ **politique déterministe meilleure que l'aléatoire sur le suivi** : −0,362 contre −0,841
+  (16 tirages par assemblage). Elle ne bat pas le meilleur uniforme (−0,264).
+- Fichiers : `results/v3/ppo/` (journaux, `model.pt` = politique finale du troisième
+  entraînement, journaux des 3 tranches) ; les points de reprise sont hors de git.
+
+## T11. Évaluation sur le test
+
+- `src/evaluate.py --departs 1,2,3 --aleatoire 16` (relit le cache ; ND08, ND09) →
+  `results/v3/eval.json`, `results/v3/eval.log`, `figures/v3/erreur_cout.png`,
+  `figures/v3/niveaux.png`, `figures/v3/courbes_entrainement.png`. La partie indépendante de PPO
+  (uniformes, H1, H2, aléatoire, imitation : 1 855 résolutions) avait été précalculée pendant
+  l'entraînement ; l'évaluation finale a pris ~1 min. L'action de la GNN étant « tout à 4 mm »
+  presque partout, le départ « GNN » de l'oracle se confond avec le départ uniforme 2 (le
+  compteur `oracle_depart_gnn_gagnant` = 11 désigne ce départ).
+- 📏 100 assemblages de test, marge relative de l'oracle **0,595** (r̄ = −0,0998 contre −0,2465
+  pour le meilleur uniforme, tout à 2 mm) :
+
+  | méthode | r̄ | part de la marge |
+  |---|---|---|
+  | oracle | −0,0998 | 100 % |
+  | H1 | −0,1934 | 36,2 % |
+  | H2 | −0,1948 | 35,2 % |
+  | meilleur uniforme (2 mm) | −0,2465 | 0 % |
+  | GNN PPO (argmax) | −0,3728 | −86,1 % |
+  | GNN PPO stochastique | −0,3999 | −104,6 % |
+  | GNN imitation sans graphe | −0,4052 | −108,3 % |
+  | aléatoire | −0,8099 | −384,1 % |
+  | GNN imitation | −0,8190 | −390,3 % |
+
+  Écarts appariés : GNN PPO − meilleur uniforme −0,126 (e.t. 0,038, mieux sur 62 assemblages) ;
+  − H1 −0,179 (0,038) ; − H2 −0,178 (0,038) ; − imitation +0,446 (0,081) ; imitation − sans graphe
+  −0,414 (0,096). Par n (part de la marge, H1 / H2 / GNN PPO) : n = 10 : 33 / 37 / −93 % ;
+  n = 11 : 31 / 25 / −116 % ; n = 12 : 47 / 47 / −38 %. Taux de dépassements manqués : 0 % pour
+  l'oracle et le meilleur uniforme, 1 % pour H1 et H2, 3 % pour la GNN PPO ; aucune fausse alerte
+  pour aucune méthode ; verdict juste sur 100 % des assemblages pour l'oracle, H1, H2, le meilleur
+  uniforme, 97 % pour la GNN PPO.
+- Tests : `tests/test_resultats_v3.py` (✔ T10 : politique meilleure que l'aléatoire sur le
+  suivi ; T11 : `eval.json` complet et cohérent, tout au niveau 0 = référence, oracle ≥ GNN).
+
+## T12. Rapport
+
+- `docs/rapport_v3.md` : alertes, changements par rapport à la v2, calibration, validation de
+  l'oracle, entraînement, résultats sur le test, conclusions, fichiers et commandes.
+- T13 (seconde graine, sensibilité à L, PPO sans graphe) : non fait, faute de temps.
