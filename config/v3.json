@@ -55,7 +55,8 @@
     "iterations": 6000,
     "minutes_entrainement": 240,
     "tranche_minutes": 60,
-    "processus": 7
+    "processus": 10,
+    "_processus": "7 dans la mesure de T4 ; 10 pour les calculs (ND02) : 35,3 résolutions/s contre 29,6"
   },
   "dossier_resultats": "results/v3",
   "dossier_figures": "figures/v3"

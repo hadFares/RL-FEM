@@ -9,6 +9,7 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
 | id | tâche | écart | raison, mesure |
 |---|---|---|---|
 | ND01 | T4 | PPO : G = 8 tirages par assemblage au lieu de 16 (mini-lots de 64 gardés) | règle de T4 : 1 581 itérations en 4 h avec G = 16 (9,1 s par itération, 7 processus, politique uniforme) ; avec G = 8, ~4,6 s, ~3 100 itérations |
+| ND02 | T5 | 10 processus de calcul au lieu de 7 (la règle sur G reste jugée à 7 ; à 10, G = 16 donnerait encore moins de 2 000 itérations en 4 h) | oracle 3 fois plus cher que prévu (2 000 résolutions par oracle à n = 12) ; débit mesuré en T4 : 35,3 résolutions/s avec 10 processus, 29,6 avec 7, 31,9 avec 12 |
 
 ## T0. Préalables (1er décembre 2026)
 
@@ -200,3 +201,53 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
   L'oracle est le poste critique : T5 mesure son coût réel et cherche à le réduire sans changer
   sa définition (arrêt d'une descente qui rejoint le chemin d'une autre, cache partagé).
 - `uv run pytest -q` : 64 réussis (119 s).
+
+## T5. Oracle et bases de comparaison
+
+- `src/oracle.py` :
+  - `Evaluator` : termes bruts par (assemblage, action), en mémoire et sur disque
+    (`results/cache/v3_<empreinte>/termes/<graine>_<empreinte de l'assemblage>.pkl`, fusionnés à
+    l'écriture), calculés en parallèle par paquets de 24 actions ; Tps, Err, Seuil et r s'en
+    déduisent pour n'importe quels poids ;
+  - `run_oracle` : descente plaque par plaque (meilleur des n (L − 1) voisins s'il améliore r de
+    plus de 1e-12), départs = les L actions uniformes (+ l'action de la GNN si fournie), meilleure
+    action trouvée. Toutes les descentes (assemblages × réglages × départs) avancent ensemble par
+    tours, et les voisins manquants sont calculés en un lot. Une descente qui arrive sur une action
+    déjà visitée par une autre (même assemblage, même réglage) s'arrête : la suite serait identique.
+- `src/baselines.py` (aucune n'utilise la solution fine) :
+  - uniformes ; **H1** (a sur les plaques à composant, b sur leurs voisines sans composant, c
+    ailleurs : 125 réglages) ;
+  - **H2** : résolution « tout au dernier niveau » (un nœud) ; T̂_j = maximum du champ grossier aux
+    4 coins et au centre du composant ; score d'une plaque = plus petite marge T_crit,j − T̂_j (+∞
+    sans composant) ; densité = puissance portée / aire ; niveau l_chaud si score ≤ t_m ou densité
+    ≥ t_d, l_froid sinon. Grille : t_m ∈ {désactivé, 0, 5, 15, 40} K, t_d ∈ {désactivé, quartiles
+    25/50/75 % des densités des plaques porteuses des assemblages de calibration}, l_chaud < l_froid
+    (10 paires) : 200 réglages. Le coût de la résolution grossière est compté à part ;
+  - aléatoire : 64 tirages par assemblage, graine dérivée de celle de l'assemblage.
+- **Validation contre l'exhaustif** (`scripts/valider_oracle.py` → `results/v3/validation_oracle.json`) :
+  20 assemblages à n = 5 (graines [700000, 700020), générateur v3 avec n = 5), L = 5, 3 125 actions
+  chacun : 62 500 résolutions en 1 337 s (7 processus, 47 résolutions/s). L'oracle relit les tables
+  pour les 9 réglages de la grille de T7, sans nouvelle résolution.
+  - ✔ réglage de départ (β = 30, γ = 2) : **100 % de la marge exhaustive**, **optimum exact dans
+    100 % des cas** (seuils 90 % et 70 %). Sur les 9 réglages : au moins 99,9 % de la marge et
+    optimum exact dans au moins 95 % des cas (19/20 pour β = 100, γ = 2 ou 10). Les mouvements à
+    deux plaques ne sont pas nécessaires.
+  - à n = 5 : meilleur uniforme = niveau 2 ; r(optimum) = −0,0885 contre −0,1452, marge
+    relative 0,39.
+- 📏 Résolutions par oracle (un réglage) : **334 à n = 5** (4,3 pas par descente) ; **2 000 à
+  n = 12** (de 1 503 à 2 490 ; 16 assemblages hors des plages v3, graines 9 000 000 à 9 000 015 ;
+  9,8 pas en moyenne, 17 au plus ; 1,6 optimum local distinct par assemblage). Les descentes ne se
+  rejoignent presque jamais avant la fin (80 descentes actives sur 80 jusqu'au 5e tour). Ces
+  32 000 résolutions ont pris 651 s avec 7 processus (49 résolutions/s : les actions de l'oracle
+  sont plus grossières que des tirages uniformes). Chaque départ uniforme seul donnerait l'action
+  de l'oracle dans 75 à 88 % des cas (perte moyenne de r de 0,0002 à 0,001).
+  La mesure prévue sur les 8 autres réglages à n = 12 a été arrêtée : T7 mesure ce partage sur ses
+  propres assemblages au lieu de dépenser ~1 h de calcul sur des assemblages jetables.
+- Projections recalées (oracle à 2 000 résolutions, ~58 résolutions/s avec 10 processus) : T7,
+  par tour, 50 × 9 oracles moins le partage entre réglages, **2 à 4 h** ; T8, 100 oracles,
+  ~1 h ; T9, 350 oracles, ~3,4 h, au-dessus du budget de 1 h 30 : à trancher en T9 (ND).
+  D'où ND02 : 10 processus au lieu de 7.
+- Tests (`tests/test_oracle.py`) : récompense séparable → optimum global depuis tous les départs ;
+  récompense aléatoire → points finaux égaux à une descente écrite directement, optima locaux, le
+  meilleur gardé ; départ supplémentaire utilisé ; grille de poids ; règles H1 et H2 ; tirages
+  aléatoires reproductibles ; ✔ critères de validation relus dans le fichier de résultats.
