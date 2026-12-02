@@ -1,63 +1,51 @@
-"""Vérifications de l'équation de la chaleur (src/heat.py).
+"""Vérifications de l'équation de la chaleur (src/heat.py) sur des assemblages du générateur v3.
 
 Lancer avec : uv run pytest tests/test_heat.py
 """
-
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
 from skfem import solve
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from config import load_config, with_n_range
+from generator import generate_assembly
+from heat import assemble_heat, heat_balance, triangle_rect_overlap
+from mesh import build_mesh, level_sizes
 
-from assembly import Assembly, Plate  # noqa: E402
-from generator import generate_assembly  # noqa: E402
-from heat import LENGTH_UNIT, assemble_heat, heat_balance  # noqa: E402
-from mesh import build_mesh  # noqa: E402
-
-COARSE = 1  # niveau 1 de la configuration
-
-
-def _solve(assembly, levels=None):
-    mesh = build_mesh(assembly, levels)
-    problem = assemble_heat(assembly, mesh)
-    return problem, solve(problem.A, problem.b)
-
-
-def test_uniform_plate_matches_lumped_balance():
-    """Plaque très conductrice : T quasi uniforme, donnée par le bilan global
-    q·S = (T - T_inf)·(2h·S + h·e·P)   (S = aire, P = périmètre)."""
-    w, h_, e = 40, 20, 3
-    plate = Plate(x=10, y=10, width=w, height=h_, k=1e6, e=e, q=5000.0)
-    asm = Assembly(plates=[plate], h=20.0, T_inf=25.0, T_crit=100.0, seed=0)
-    _, T = _solve(asm, [COARSE])
-
-    S = w * h_ * LENGTH_UNIT**2
-    P = 2 * (w + h_) * LENGTH_UNIT
-    T_expected = asm.T_inf + plate.q * S / (2 * asm.h * S + asm.h * e * LENGTH_UNIT * P)
-    assert np.ptp(T) < 1e-3
-    assert T.mean() == pytest.approx(T_expected, rel=1e-6)
-
-
-def test_no_source_gives_ambient_temperature():
-    """Sans source, la solution est T = T_inf partout."""
-    asm = generate_assembly((3, 5), seed=1)
-    for p in asm.plates:
-        p.q = 0.0
-    _, T = _solve(asm, [COARSE] * len(asm.plates))
-    np.testing.assert_allclose(T, asm.T_inf, atol=1e-9)
+CFG = load_config()
 
 
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_energy_balance(seed):
     """Puissance injectée = pertes faces + pertes tranche (exact pour la solution EF)."""
-    asm = generate_assembly((3, 6), seed=seed)
-    problem, T = _solve(asm, [COARSE] * len(asm.plates))
+    asm = generate_assembly(10_000_200 + seed, with_n_range(CFG, (3, 6))["generateur"])
+    mesh = build_mesh(asm, [1] * len(asm.plates), level_sizes(CFG))
+    problem = assemble_heat(asm, mesh)
+    T = solve(problem.A, problem.b)
     bal = heat_balance(asm, problem, T)
-    assert bal["injected"] > 0
-    assert bal["faces"] + bal["edges"] == pytest.approx(bal["injected"], rel=1e-9)
+    assert bal["injected"] == pytest.approx(asm.total_power, rel=1e-12)
+    assert bal["faces"] + bal["edges"] == pytest.approx(bal["injected"], rel=1e-10)
     # Principe du maximum : rien n'est plus froid que l'air. En P1, le terme 2h·T·v
     # autorise un léger dépassement discret sur maillage grossier, d'où la tolérance relative.
     assert T.min() >= asm.T_inf - 1e-2 * (T.max() - asm.T_inf)
+
+
+def test_intersection_triangle_rectangle():
+    tri = np.array([[[0, 0], [4, 0], [0, 4]]], dtype=float)
+    assert triangle_rect_overlap(tri, (0.5, 0.5, 1, 1))[0] == pytest.approx(1.0)      # rectangle inclus
+    assert triangle_rect_overlap(tri, (-1, -1, 10, 10))[0] == pytest.approx(8.0)      # triangle inclus
+    assert triangle_rect_overlap(tri, (5, 5, 1, 1))[0] == 0.0                         # disjoints
+    assert triangle_rect_overlap(tri, (0, 0, 2, 4))[0] == pytest.approx(6.0)
+    assert triangle_rect_overlap(tri, (4, 0, 1, 1))[0] == pytest.approx(0.0)          # un sommet seulement
+    square = np.array([[[0, 0], [10, 0], [10, 10]], [[0, 0], [10, 10], [0, 10]]], dtype=float)
+    assert triangle_rect_overlap(square, (2.3, 1.7, 3.1, 6.2)).sum() == pytest.approx(3.1 * 6.2, rel=1e-14)
+    rng = np.random.default_rng(0)                  # contre un tirage de Monte-Carlo
+    T = rng.uniform(0, 10, size=(5, 3, 2))
+    R = (2.0, 3.0, 4.0, 2.5)
+    pts = rng.uniform(0, 10, size=(400_000, 2))
+    in_r = (pts[:, 0] >= 2) & (pts[:, 0] <= 6) & (pts[:, 1] >= 3) & (pts[:, 1] <= 5.5)
+    for t, a in zip(T, triangle_rect_overlap(T, R)):
+        d = [(t[(i + 1) % 3, 0] - t[i, 0]) * (pts[:, 1] - t[i, 1]) - (t[(i + 1) % 3, 1] - t[i, 1]) * (pts[:, 0] - t[i, 0])
+             for i in range(3)]
+        inside = (np.all([x >= 0 for x in d], axis=0) | np.all([x <= 0 for x in d], axis=0))
+        assert abs(100 * np.mean(inside & in_r) - a) < 0.1

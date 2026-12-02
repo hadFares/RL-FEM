@@ -34,6 +34,16 @@ def test_avantages_recompenses_constantes():
     assert torch.all(torch.isfinite(A)) and torch.allclose(A, torch.zeros_like(A), atol=1e-6)
 
 
+def test_avantages_par_assemblage():
+    """Normalisation « groupe » (v2) : chaque assemblage pèse autant, quel que soit l'étalement."""
+    R = torch.tensor([[0.0, 1.0, 2.0, 3.0], [0.0, 0.001, 0.002, 0.003]])
+    A = ppo.advantages(R, norm="groupe")
+    assert torch.allclose(A[0], A[1], atol=1e-4)
+    assert torch.allclose(A.sum(1), torch.zeros(2), atol=1e-6)
+    lot = ppo.advantages(R)                                # sur le lot : le premier domine
+    assert lot[0].abs().max() > 100 * (lot[1] - lot[1].mean()).abs().max()
+
+
 def test_objectif_ecrete():
     adv = torch.tensor([1.0, -2.0, 0.5])
     lp = torch.tensor([-1.0, -2.0, -0.5])

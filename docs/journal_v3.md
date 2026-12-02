@@ -74,3 +74,56 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
     300 itérations ne font pas mieux (0,79 et 0,76) ;
   - ✔ tailles strictement croissantes, niveau 0 = plus petite taille = référence.
 - `uv run pytest -q` : 57 réussis (81 s).
+
+## T2. Physique : composants et convection variable
+
+- `src/assembly.py` : `Plate` sans `q` ; `Component` (rectangle, puissance, T_crit, plaque
+  porteuse) ; `Assembly` porte ses composants et l'écoulement (`h0`, `s0`, `flow_angle`, `x0`)
+  à la place de h et du T_crit unique ; `upstream_corner` donne x0 (coin le plus en amont).
+- `src/heat.py` : h(s) = h0 (1 + s/s0)^(−1/2) évalué aux points de quadrature (`w.x` dans les
+  formes, faces et tranche) ; q par triangle au prorata exact des aires (intersection
+  triangle–rectangle par Sutherland-Hodgman vectorisé, `triangle_rect_overlap`) ;
+  `heat_balance` intègre les pertes avec le même h aux mêmes points.
+- `src/env.py` réécrit : référence (tout au niveau 0) avec les nœuds de référence de chaque
+  composant et M_j^f ; termes bruts d'une action (N, Err en K, M_j^g) ; Tps, Err relatif, Seuil
+  (moyenne sur les composants, T_crit par composant) et r s'en déduisent pour tous poids
+  (`reward_terms`, `combine`). Références sur disque dans
+  `results/cache/v3_<empreinte>/fine/<graine>_<empreinte de l'assemblage>.npz`.
+- `src/generator.py` : le générateur v3 (composants, seuils, écoulement, plages lues dans
+  `config["generateur"]`) est écrit dès T2, parce que l'ancien ne pouvait plus construire un
+  `Assembly` (plus de `q` par plaque). T3 garde ses vérifications, sa figure et ses mesures.
+- `src/graph.py` : version provisoire (grandeurs v2 recalculées à partir des composants), T6 la
+  remplace ; les grandeurs « tout U » de la v2 sont supprimées. `src/exhaustive.py` passe aux
+  termes bruts.
+- `src/train.py`, `src/evaluate.py`, `scripts/bench.py`, `scripts/graphes.py` (chaîne v2) ne
+  s'exécutent plus : T3, T4, T10 et T11 les réécrivent.
+- Tests : `tests/test_physique_v3.py` (nouveau), `tests/test_heat.py`,
+  `tests/test_env_unitaire.py`, `tests/acceptance/test_env.py` et `_reference.py` (récompense v3
+  de référence indépendante, interpolation par `basis.probes`), `test_exhaustif.py` (n = 2),
+  `test_graph.py`, `test_graph_policy.py` (la permutation des plaques renumérote aussi
+  `component.plate`). Supprimés : `tests/test_v2.py` (options de la v2 ; le test des avantages
+  par assemblage passe dans `acceptance/test_ppo.py`), `tests/test_evaluate.py` (mesures de la
+  nuit 1 sur tables exhaustives, réécrites en T11), `tests/acceptance/test_garde.py` (valeurs de
+  `config/nuit.json` ; graines et points validés sont dans `test_config.py`, le diamètre en T3).
+- Vérifications :
+  - ✔ puissance injectée = Σ P_j à 1e-12 (relatif) pour chaque niveau uniforme et 10 actions
+    mélangées, « un nœud » compris (2 assemblages) ; écarts mesurés 1e-16 à 4e-14 ;
+  - ✔ bilan injecté = faces + tranche à 1e-10 ; écarts mesurés 1e-16 à 2e-13 ;
+  - ✔ cas de contrôle (un composant couvrant exactement une plaque, s0 = ∞) : même champ que
+    l'ancienne formulation, gardée dans le test, à 1e-10 × échauffement, niveaux 0, 2 et 4 ;
+  - ✔ tout au niveau 0 : r = −α exactement (égalité stricte) ;
+  - ✔ Err(tout l) croît avec l : 80 paires sur 80 (100 %, seuil 90 %), sur 20 assemblages ;
+  - ✔ N(tout l) décroît strictement avec l sur les 20 assemblages ;
+  - ✔ récompense égale à l'implémentation de référence indépendante (rel. 1e-6) ;
+  - autres : intersection triangle–rectangle exacte sur cas connus et contre Monte-Carlo,
+    h décroissant le long de l'écoulement et égal à h0 en x0, plaque quasi isotherme conforme
+    au bilan global, T = T_∞ sans composant.
+- Figure `plots/v3_exemple.py` → `figures/v3/exemple_assemblage.png` (graine 1 : 11 plaques,
+  5 composants ; Err tout au niveau 3 = 0,32 K).
+- 📏 Plaques où deux niveaux voisins donnent le même nombre de nœuds (actions uniformes,
+  graines d'entraînement 0 à 19, 230 plaques) : **0 %** pour chacune des 4 paires de niveaux.
+  Les côtés de plaque (≥ 10 mm) dépassent toujours la taille 8 mm.
+- Coût d'une résolution v3 à n = 11–12 (termes bruts compris) : référence 0,6–0,7 s ; tout
+  niveau 1 0,17–0,21 s ; niveau 2 0,08–0,09 s ; niveaux 3–4 0,05–0,07 s ; actions mélangées
+  0,07–0,30 s.
+- `uv run pytest -q` : 59 réussis (89 s).

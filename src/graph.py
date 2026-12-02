@@ -23,11 +23,12 @@ FEATURES = [
     "largeur_cm", "hauteur_cm", "aire_cm2", "perimetre_cm", "bord_libre_cm",
     "degre", "contact_total_cm",
     "log_k", "e_mm", "log_ke",
-    "source", "log1p_q", "puissance_W",
+    "n_composants", "log1p_q", "puissance_W",
     "log_biot",
     # globales, copiées dans chaque ligne
-    "log_h", "dT_crit_K", "puissance_totale_W", "n", "log_danger",
+    "log_h0", "dT_crit_min_K", "puissance_totale_W", "n", "log_danger",
 ]
+# Provisoire (T2) : les grandeurs de la v2 recalculées à partir des composants ; T6 les remplace.
 
 
 def adjacency(assembly: Assembly) -> np.ndarray:
@@ -65,49 +66,30 @@ def build_graph(assembly: Assembly) -> tuple[np.ndarray, np.ndarray]:
     """(A, X) : adjacence (n, n) et caractéristiques brutes (n, len(FEATURES))."""
     A = adjacency(assembly)
     plates = assembly.plates
-    h = assembly.h
-    dT_crit = assembly.T_crit - assembly.T_inf
+    h = assembly.h0
+    dT_crit = min(c.T_crit for c in assembly.components) - assembly.T_inf
 
     w = np.array([p.width for p in plates], dtype=float)
     ht = np.array([p.height for p in plates], dtype=float)
     k = np.array([p.k for p in plates])
     e = np.array([p.e for p in plates])                       # mm
-    q = np.array([p.q for p in plates])                       # W/m²
     area_m2 = w * ht * LENGTH_UNIT**2
+    power = assembly.plate_powers()
+    q = power / area_m2                                       # W/m²
+    count = np.bincount([c.plate for c in assembly.components], minlength=len(plates))
     ke = k * e * LENGTH_UNIT                                  # W/K
     perimeter = 2 * (w + ht)
     contact = A.sum(axis=1)
-    power = q * area_m2
     biot = 2 * h * area_m2 / ke                               # 2 h L² / (k e), L² = aire
 
     own = np.column_stack([
         w / CM, ht / CM, w * ht / CM**2, perimeter / CM, (perimeter - contact) / CM,
         (A > 0).sum(axis=1), contact / CM,
         np.log(k), e, np.log(ke),
-        (q > 0).astype(float), np.log1p(q), power,
+        count, np.log1p(q), power,
         np.log(biot),
     ])
     glob = np.array([np.log(h), dT_crit, power.sum(), len(plates),
                      np.log(q.max() / (2 * h * dT_crit))])
     X = np.hstack([own, np.tile(glob, (len(plates), 1))])
     return A, X
-
-
-# v2 : grandeurs tirées d'une résolution tout U (un nœud par plaque, ~0,01 s)
-U_FEATURES = ["chauffe_U_sur_dTcrit", "log_chauffe_U"]
-
-
-def u_features_from_temperatures(T_U: np.ndarray, assembly: Assembly) -> np.ndarray:
-    """(n, 2) : échauffement de chaque plaque dans la résolution tout U, rapporté à
-    Delta T_crit = T_crit - T_inf, et son log (K). T_U : maximum nodal de chaque plaque [°C]."""
-    rise = np.maximum(np.asarray(T_U, dtype=float) - assembly.T_inf, 1e-3)
-    return np.column_stack([rise / (assembly.T_crit - assembly.T_inf), np.log(rise)])
-
-
-def u_features(assembly: Assembly) -> np.ndarray:
-    """Résout l'assemblage tout U puis renvoie u_features_from_temperatures (n, 2)."""
-    from env import solve_levels   # import tardif : graph ne dépend de env que pour la v2
-    from mesh import level_sizes
-
-    sol = solve_levels(assembly, [len(level_sizes()) - 1] * len(assembly.plates))
-    return u_features_from_temperatures(sol.maxima, assembly)

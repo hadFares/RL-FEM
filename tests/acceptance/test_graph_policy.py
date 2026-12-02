@@ -5,17 +5,23 @@ from dataclasses import replace
 import numpy as np
 import torch
 
-from _commun import SEEDS_ACCEPTANCE
+from _commun import SEEDS_ACCEPTANCE, load_cfg
+from config import with_n_range
 from generator import contact_length, generate_assembly
 
 import graph
 import policy
 
 SEEDS = [SEEDS_ACCEPTANCE[20 + i] for i in range(4)]
+CFG = load_cfg()
+
+
+def _gen(n_range, seed):
+    return generate_assembly(seed, with_n_range(CFG, n_range)["generateur"])
 
 
 def _assemblies():
-    return [generate_assembly((3, 6), s) for s in SEEDS]
+    return [_gen((3, 6), s) for s in SEEDS]
 
 
 def _numpy_graph(asm):
@@ -54,10 +60,12 @@ def test_adjacence_ponderee_par_le_contact():
 
 
 def test_caracteristiques_independantes_de_la_numerotation():
-    asm = generate_assembly((5, 6), SEEDS[0])
+    asm = _gen((5, 6), SEEDS[0])
     perm = np.random.default_rng(0).permutation(len(asm.plates))
-    # graine changée : un cache indexé par graine ne doit pas fausser le test
-    asm_p = replace(asm, plates=[asm.plates[k] for k in perm], seed=asm.seed + 500)
+    # les composants suivent leur plaque ; graine changée : un cache par graine ne doit pas fausser le test
+    new_index = np.argsort(perm)
+    asm_p = replace(asm, plates=[asm.plates[k] for k in perm], seed=asm.seed + 500,
+                    components=[replace(c, plate=int(new_index[c.plate])) for c in asm.components])
     A, X = _numpy_graph(asm)
     Ap, Xp = _numpy_graph(asm_p)
     assert np.allclose(Ap, A[np.ix_(perm, perm)])
@@ -77,7 +85,7 @@ def test_une_loi_par_plaque_pour_tout_n():
 
 
 def test_equivariance():
-    asm = generate_assembly((5, 6), SEEDS[1])
+    asm = _gen((5, 6), SEEDS[1])
     A, X = _tensors(asm)
     pol = _policy(X.shape[1])
     perm = torch.randperm(A.shape[0], generator=torch.Generator().manual_seed(1))

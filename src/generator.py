@@ -11,13 +11,19 @@ Principe ("croissance par accrochage") :
 Un rectangle est un tuple d'entiers (x, y, w, h) : coin bas-gauche, largeur, hauteur.
 Coordonnées entières pour que les bords en contact coïncident exactement
 (sinon `fragment` de Gmsh ne recolle pas les plaques).
+
+v3 (generate_assembly) : sur cette géométrie, des matériaux tirés dans le catalogue, puis des
+composants rectangulaires posés sur des plaques non isolantes, un T_crit par composant et un
+écoulement d'air de direction aléatoire (assembly.py). Les plages viennent de la section
+"generateur" de la configuration ; tout est déterminé par la graine.
 """
 
+import math
 from dataclasses import dataclass, replace
 
 import numpy as np
 
-from assembly import LENGTH_UNIT, Assembly, Plate
+from assembly import Assembly, Component, Plate, upstream_corner
 
 Rect = tuple[int, int, int, int]  # (x, y, w, h)
 
@@ -62,14 +68,10 @@ MATERIALS = [
 ]
 assert abs(sum(m.p for m in MATERIALS) - 1.0) < 1e-9
 
-INSULATOR_K = 1.0  # sous ce k [W/(m·K)], un matériau est un isolant ; la source n'en est jamais un
+INSULATOR_K = 1.0  # sous ce k [W/(m·K)], un matériau est un isolant ; il ne porte jamais de composant
 
-# Plages des autres propriétés physiques
 E_RANGE = (1.0, 5.0)          # épaisseur par défaut [mm]
-POWER_RANGE = (0.2, 5.0)      # puissance totale de la source [W] (q = P / aire)
-H_RANGE = (5.0, 50.0)         # coefficient de convection [W/(m²·K)]
-T_INF_RANGE = (15.0, 35.0)    # température de l'air [°C]
-DT_CRIT_RANGE = (15.0, 60.0)  # T_crit = T_inf + un écart tiré dans cette plage [°C]
+MAX_TRIES_COMPONENT = 1000    # essais pour poser un composant avant d'abandonner
 
 
 # Tests géométriques entre deux rectangles
@@ -182,8 +184,8 @@ def generate_geometry(n_range: tuple[int, int], rng: np.random.Generator) -> lis
 def draw_material(rng: np.random.Generator, conductive: bool = False) -> tuple[str, float, float]:
     """Tire un matériau du catalogue, puis sa conductivité k et son épaisseur e [mm].
 
-    conductive : si vrai, on exclut les isolants (k < INSULATOR_K) et on
-                 renormalise les probabilités des autres. Sert pour la source.
+    conductive : si vrai, on exclut les isolants (k < INSULATOR_K) et on renormalise les
+                 probabilités des autres.
     """
     mats = [m for m in MATERIALS if not conductive or m.k_range[0] >= INSULATOR_K]
     p = np.array([m.p for m in mats])
@@ -193,47 +195,63 @@ def draw_material(rng: np.random.Generator, conductive: bool = False) -> tuple[s
     return mat.name, k, e
 
 
-def generate_assembly(n_range: tuple[int, int], seed: int) -> Assembly:
-    """Génère un assemblage complet : géométrie + propriétés physiques aléatoires.
+def place_components(rng: np.random.Generator, plates: list[Plate], gen: dict, T_inf: float) -> list[Component]:
+    """Pose les composants : nombre, côtés entiers et puissance (log-uniforme) tirés dans les
+    plages de gen["composants"], plaque non isolante tirée au hasard (elle peut en porter
+    plusieurs), entièrement à l'intérieur à au moins marge_bord_mm des bords, sans chevauchement.
+    T_crit = T_inf + un écart tiré dans gen["dT_crit_K"], indépendamment pour chaque composant."""
+    c = gen["composants"]
+    side_min, side_max = c["cote_mm"]
+    margin = c["marge_bord_mm"]
+    log_p = (math.log(c["puissance_W"][0]), math.log(c["puissance_W"][1]))
+    carriers = [i for i, p in enumerate(plates) if p.k >= INSULATOR_K]
+    components = []
+    for _ in range(int(rng.integers(c["nombre"][0], c["nombre"][1] + 1))):
+        for _ in range(MAX_TRIES_COMPONENT):
+            i = carriers[int(rng.integers(len(carriers)))]
+            p = plates[i]
+            w, h = int(rng.integers(side_min, side_max + 1)), int(rng.integers(side_min, side_max + 1))
+            if w > p.width - 2 * margin or h > p.height - 2 * margin:
+                continue
+            x = int(rng.integers(p.x + margin, p.x + p.width - margin - w + 1))
+            y = int(rng.integers(p.y + margin, p.y + p.height - margin - h + 1))
+            if not any(_overlap((x, y, w, h), q.rect) for q in components):
+                break
+        else:
+            raise RuntimeError(f"impossible de poser un composant après {MAX_TRIES_COMPONENT} essais")
+        power = math.exp(rng.uniform(*log_p))
+        components.append(Component(x=x, y=y, width=w, height=h, power=power,
+                                    T_crit=T_inf + float(rng.uniform(*gen["dT_crit_K"])), plate=i))
+    return components
 
-    Une seule plaque, tirée au hasard, porte la source (q > 0) ; elle n'est
-    jamais en matériau isolant (un composant est posé sur un PCB ou sur du métal).
-    La même graine redonne exactement le même assemblage.
+
+def generate_assembly(seed: int, gen: dict | None = None) -> Assembly:
+    """Génère un assemblage v3 complet, entièrement déterminé par la graine.
+
+    gen : section "generateur" de la configuration (par défaut celle de config/v3.json).
+    Ordre des tirages : géométrie, matériaux, T_inf, composants, écoulement (angle, h0, s0).
     """
+    if gen is None:
+        from config import load_config
+        gen = load_config()["generateur"]
     rng = np.random.default_rng(seed)
-    rects = generate_geometry(n_range, rng)
-    source = int(rng.integers(len(rects)))
-
+    rects = generate_geometry(tuple(gen["n_range"]), rng)
     plates = []
-    for i, (x, y, w, h) in enumerate(rects):
-        name, k, e = draw_material(rng, conductive=(i == source))
-        area = w * h * LENGTH_UNIT**2
-        q = float(rng.uniform(*POWER_RANGE)) / area if i == source else 0.0
-        plates.append(Plate(x=x, y=y, width=w, height=h, k=k, e=e, q=q, material=name))
+    for x, y, w, h in rects:
+        name, k, e = draw_material(rng)
+        plates.append(Plate(x=x, y=y, width=w, height=h, k=k, e=e, material=name))
+    if all(p.k < INSULATOR_K for p in plates):        # que des isolants (~1e-9 à n = 10)
+        i = int(rng.integers(len(plates)))
+        name, k, e = draw_material(rng, conductive=True)
+        plates[i] = replace(plates[i], k=k, e=e, material=name)
 
-    T_inf = float(rng.uniform(*T_INF_RANGE))
-    return Assembly(
-        plates=plates,
-        h=float(rng.uniform(*H_RANGE)),
-        T_inf=T_inf,
-        T_crit=T_inf + float(rng.uniform(*DT_CRIT_RANGE)),
-        seed=seed,
-    )
-
-
-def redraw_materials(assembly: Assembly, seed: int) -> Assembly:
-    """Même assemblage (géométrie, source, h, T_inf, T_crit), nouveaux matériaux.
-
-    Chaque plaque reçoit un nouveau matériau, donc une nouvelle conductivité et
-    une nouvelle épaisseur. La puissance de la source reste la même, et la
-    source reste en matériau non isolant.
-    """
-    rng = np.random.default_rng(seed)
-    plates = []
-    for p in assembly.plates:
-        name, k, e = draw_material(rng, conductive=(p.q > 0))
-        plates.append(replace(p, k=k, e=e, material=name))
-    return replace(assembly, plates=plates)
+    T_inf = float(rng.uniform(*gen["T_inf_C"]))
+    components = place_components(rng, plates, gen, T_inf)
+    angle = float(rng.uniform(0.0, 2.0 * math.pi))
+    conv = gen["convection"]
+    return Assembly(plates=plates, components=components, T_inf=T_inf,
+                    h0=float(rng.uniform(*conv["h0_W_m2K"])), s0=float(rng.uniform(*conv["s0_mm"])),
+                    flow_angle=angle, x0=upstream_corner(plates, angle), seed=seed)
 
 
 # Affichage
@@ -254,12 +272,12 @@ def plot_geometry(plates: list[Rect], ax=None):
 
 
 if __name__ == "__main__":
-    # Vérification visuelle : 20 assemblages tirés avec les graines 0 à 19
+    # Vérification visuelle : 20 géométries tirées avec les graines 0 à 19
     import matplotlib.pyplot as plt
 
     fig, axes = plt.subplots(4, 5, figsize=(15, 12))
     for seed, ax in enumerate(axes.flat):
-        plates = generate_geometry((3, 5), np.random.default_rng(seed))
+        plates = generate_geometry((10, 12), np.random.default_rng(seed))
         plot_geometry(plates, ax)
         ax.set_title(f"graine {seed} : {len(plates)} plaques")
     plt.tight_layout()

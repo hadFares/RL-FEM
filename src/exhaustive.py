@@ -1,7 +1,9 @@
 """Recherche exhaustive sur les L^n actions d'un assemblage (L niveaux de maillage, n plaques).
 
 Une action est un niveau par plaque ; all_actions les range dans l'ordre lexicographique, ce
-qui revient à écrire leur rang en base L (action_index).
+qui revient à écrire leur rang en base L (action_index). Sert à valider l'oracle à petit n
+(T5) : une table garde les termes bruts de chaque action, et la récompense s'en déduit pour
+n'importe quels poids.
 """
 
 import itertools
@@ -10,6 +12,7 @@ import numpy as np
 
 import env
 from assembly import Assembly
+from config import load_config
 from mesh import level_sizes
 
 
@@ -29,42 +32,34 @@ def action_index(levels, L: int) -> int:
     return idx
 
 
-def evaluate_all(assembly: Assembly, cfg: dict | None = None) -> dict:
-    """Termes de la pénalité pour chaque action : tableaux tps, err, seuil (L^n,), Mg (L^n, n)."""
-    cfg = cfg or env.load_config()
-    ref = env.fine_reference(assembly)
-    acts = all_actions(len(assembly.plates), len(level_sizes()))
-    rows = [env.components(assembly, a, ref=ref, cfg=cfg) for a in acts]
-    return {
-        "seed": assembly.seed,
-        "actions": acts,
-        "tps": np.array([d["tps"] for d in rows]),
-        "err": np.array([d["err"] for d in rows]),
-        "seuil": np.array([d["seuil"] for d in rows]),
-        "Mg": np.array([d["Mg"] for d in rows]),
-        "Mf": ref.maxima,
-        "N_f": len(ref.nodes),
-        "dT_f": float(ref.T.max() - assembly.T_inf),
-        "T_crit": assembly.T_crit,
-        "T_inf": assembly.T_inf,
-    }
+def evaluate_all(assembly: Assembly, cfg: dict | None = None, disk: bool = True) -> dict:
+    """Termes bruts de chaque action : N, err_K (L^n,), Mg (L^n, m), et l'Info de l'assemblage."""
+    cfg = cfg or load_config()
+    ref = env.reference(assembly, cfg, disk=disk)
+    sizes = level_sizes(cfg)
+    acts = all_actions(len(assembly.plates), len(sizes))
+    rows = [env.raw_terms(assembly, a, ref, sizes) for a in acts]
+    return {"seed": assembly.seed, "actions": acts, "N": np.array([r[0] for r in rows]),
+            "err_K": np.array([r[1] for r in rows]), "Mg": np.array([r[2] for r in rows]),
+            "info": ref.info(assembly)}
 
 
-def rewards(table: dict, cfg: dict | None = None) -> np.ndarray:
-    """r de chaque action d'une table de evaluate_all, avec les poids de cfg."""
-    return env.combine(table["tps"], table["err"], table["seuil"], cfg, table.get("dT_f"))
+def rewards(table: dict, rc: dict) -> np.ndarray:
+    """r de chaque action d'une table de evaluate_all, avec les poids rc (section "recompense")."""
+    tps, err, seuil = env.reward_terms(table["N"], table["err_K"], table["Mg"], table["info"], rc)
+    return env.combine(tps, err, seuil, rc)
 
 
-def optimum(assembly: Assembly) -> tuple[list[int], float]:
+def optimum(assembly: Assembly, cfg: dict | None = None) -> tuple[list[int], float]:
     """Meilleure action et sa récompense."""
-    table = evaluate_all(assembly)
-    r = rewards(table)
+    cfg = cfg or load_config()
+    table = evaluate_all(assembly, cfg, disk=False)
+    r = rewards(table, cfg["recompense"])
     best = int(np.argmax(r))
     return table["actions"][best].tolist(), float(r[best])
 
 
 def evaluate_all_task(args):
-    """Pour un pool : args = (n_range, seed)."""
-    from generator import generate_assembly
-    n_range, seed = args
-    return evaluate_all(generate_assembly(tuple(n_range), seed))
+    """Pour un pool : args = (assemblage, cfg)."""
+    assembly, cfg = args
+    return evaluate_all(assembly, cfg)

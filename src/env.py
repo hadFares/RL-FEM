@@ -1,28 +1,27 @@
-"""Environnement du bandit : récompense d'une action (un niveau de maillage par plaque).
+"""Environnement du bandit v3 : récompense d'une action (un niveau de maillage par plaque).
 
-    r = -(alpha Tps + beta Err + gamma Seuil)          docs/recompense.md, §9
+    r = -(alpha Tps + beta Err + gamma Seuil)
 
-avec les choix de docs/consignes_nuit.md (§3.1) :
-  - Tps = (N(a) / N_f)^(3/2), N = nombre de nœuds du maillage ;
-  - Err = moyenne sur les pièces de E_i (NV01), E_i = moyenne de |T_f - T_g| sur les nœuds
-    fins de la pièce i, un nœud d'interface étant compté dans chaque pièce qui le contient (NV04) ;
-  - Seuil = somme sur les pièces de |S(M_i^g) - S(M_i^f)|, non normalisé (NV05), M_i = maximum
-    nodal de T sur la pièce i, dans le maillage où T est calculé.
+  - Tps = (N(a) / N_f)^(3/2), N = nombre de nœuds du maillage, N_f celui de la référence ;
+  - Err = (1/n) Σ_i (moyenne sur les nœuds de référence de la plaque i de |T_f - T_g|) / ΔT_f,
+    avec ΔT_f = max T_f - T_inf ; un nœud d'interface compte dans chaque plaque qui le contient ;
+  - Seuil = (1/m) Σ_j |S_j(M_j^g) - S_j(M_j^f)|, S_j(T) = σ((T - (T_crit,j - δ)) / τ), m composants ;
+  - M_j^f = maximum de T_f sur les nœuds de référence situés dans le rectangle du composant j
+    (bords compris) ; M_j^g = maximum de T_g interpolé sur ces mêmes nœuds. Sans nœud de
+    référence dans le rectangle : valeur au centre du composant (interpolée, pour T_f comme T_g).
 
-Les poids et (delta, tau) sont lus dans config/nuit.json. T_g est évalué aux nœuds fins par
-interpolation P1 exacte (comme basis.probes de scikit-fem, mais en localisant les points pièce
-par pièce avec un arbre k-d : probes compare tous les points à tous les triangles candidats,
-ce qui demande plus d'un gigaoctet dès 4 plaques en maillage fin).
+« Tout au niveau 0 » est la référence : r = -alpha exactement.
 
-v2 : le fichier de configuration peut être choisi par la variable d'environnement NUIT_CONFIG
-(héritée par les processus de calcul) ; avec "err_relatif": true dans "recompense", Err est
-divisé par l'échauffement de la référence fine, Delta T_f = max T_f - T_inf (sans unité).
+Une résolution produit des termes bruts (N, Err en K, M^g par composant), qui ne dépendent que
+de la physique : ils sont mis en cache, et Tps, Err, Seuil et r s'en déduisent pour n'importe
+quels poids (reward_terms, combine). T_g est évalué aux nœuds de référence par interpolation P1
+exacte, en localisant les points plaque par plaque avec un arbre k-d.
 """
 
 import hashlib
-import json
 import logging
 import os
+from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,28 +31,17 @@ from scipy.special import expit
 from skfem import solve
 
 from assembly import Assembly
+from config import cache_dir, load_config
 from heat import assemble_heat
-from mesh import REFERENCE_LEVEL, build_mesh
-
-ROOT = Path(__file__).resolve().parents[1]
-CONFIG = ROOT / "config" / "nuit.json"
+from mesh import REFERENCE_LEVEL, build_mesh, level_sizes
 
 # heat.to_skfem passe des tableaux non contigus : scikit-fem le signale à chaque résolution
 logging.getLogger("skfem").setLevel(logging.ERROR)
 
 
-def config_path() -> Path:
-    """config/nuit.json, ou le fichier désigné par NUIT_CONFIG (chemin relatif à la racine)."""
-    return ROOT / os.environ["NUIT_CONFIG"] if os.environ.get("NUIT_CONFIG") else CONFIG
-
-
-def load_config() -> dict:
-    return json.loads(config_path().read_text(encoding="utf-8"))
-
-
 @dataclass
 class Solution:
-    """Champ P1 calculé pour une action : nœuds [mm], triangles, T [°C], nœuds de chaque pièce."""
+    """Champ P1 calculé pour une action : nœuds [mm], triangles, T [°C], nœuds de chaque plaque."""
 
     nodes: np.ndarray
     triangles: np.ndarray
@@ -61,61 +49,130 @@ class Solution:
     T: np.ndarray
     piece_nodes: list[np.ndarray]
 
-    @property
-    def maxima(self) -> np.ndarray:
-        """M_i : maximum nodal de T sur chaque pièce."""
-        return np.array([self.T[idx].max() for idx in self.piece_nodes])
 
-
-def solve_levels(assembly: Assembly, levels) -> Solution:
+def solve_levels(assembly: Assembly, levels, sizes=None) -> Solution:
     """Maille avec les niveaux donnés, assemble et résout."""
     levels = [int(lv) for lv in levels]
-    mesh = build_mesh(assembly, levels)
+    mesh = build_mesh(assembly, levels, sizes)
     problem = assemble_heat(assembly, mesh)
     T = solve(problem.A, problem.b)
     piece_nodes = [np.unique(mesh.triangles[mesh.piece == i]) for i in range(len(assembly.plates))]
     return Solution(mesh.nodes, mesh.triangles, mesh.piece, T, piece_nodes)
 
 
-# Référence fine : calculée une fois par assemblage
-_FINE_CACHE: dict[str, Solution] = {}
-_FINE_CACHE_SIZE = 32
+@dataclass
+class Info:
+    """Ce qu'il faut savoir d'un assemblage pour passer des termes bruts à la récompense."""
+
+    N_f: int             # nœuds de la référence
+    dT_f: float          # échauffement de la référence [K]
+    Mf: np.ndarray       # (m,) M_j^f [°C]
+    T_crit: np.ndarray   # (m,) T_crit,j [°C]
 
 
-def _key(assembly: Assembly) -> str:
-    """Identifiant d'un assemblage : sa graine ne suffit pas (même graine, autre n_range)."""
-    return repr(assembly)
+@dataclass
+class Reference:
+    """Solution de référence (tout au niveau 0) et nœuds de référence de chaque composant."""
+
+    nodes: np.ndarray
+    T: np.ndarray
+    piece_nodes: list[np.ndarray]
+    comp_nodes: list[np.ndarray]   # nœuds de référence dans le rectangle de chaque composant
+    Mf: np.ndarray                 # (m,) M_j^f
+    dT_f: float
+
+    def info(self, assembly: Assembly) -> Info:
+        return Info(len(self.nodes), self.dT_f, self.Mf, np.array([c.T_crit for c in assembly.components]))
 
 
-def fine_reference(assembly: Assembly) -> Solution:
-    """T_f, avec un petit cache en mémoire indexé par l'assemblage (graine et contenu)."""
-    key = _key(assembly)
-    if key not in _FINE_CACHE:
-        if len(_FINE_CACHE) >= _FINE_CACHE_SIZE:
-            _FINE_CACHE.pop(next(iter(_FINE_CACHE)))
-        _FINE_CACHE[key] = solve_levels(assembly, [REFERENCE_LEVEL] * len(assembly.plates))
-    return _FINE_CACHE[key]
+def nodes_in_rect(nodes: np.ndarray, rect, tol: float = 1e-9) -> np.ndarray:
+    """Indices des nœuds dans le rectangle (x, y, w, h), bords compris."""
+    x, y, w, h = rect
+    return np.flatnonzero((nodes[:, 0] >= x - tol) & (nodes[:, 0] <= x + w + tol)
+                          & (nodes[:, 1] >= y - tol) & (nodes[:, 1] <= y + h + tol))
 
 
-def fine_reference_disk(assembly: Assembly, cache_dir) -> Solution:
-    """T_f lu sur disque s'il a déjà été calculé (par n'importe quel processus), sinon calculé
-    et écrit. Seuls les nœuds, T et les nœuds de chaque pièce sont gardés (pas les triangles)."""
-    path = Path(cache_dir) / f"fine_{hashlib.sha1(_key(assembly).encode()).hexdigest()[:20]}.npz"
-    if path.exists():
-        with np.load(path) as d:
-            pieces = np.split(d["piece_nodes"], np.cumsum(d["sizes"])[:-1])
-            return Solution(d["nodes"], None, None, d["T"], pieces)
-    sol = fine_reference(assembly)
+def component_maxima(assembly: Assembly, sol: Solution, comp_nodes, values: np.ndarray) -> np.ndarray:
+    """M_j : maximum de `values` (champ aux nœuds de référence) sur les nœuds du composant j, ou
+    valeur de la solution `sol` au centre du composant s'il n'y a aucun nœud de référence dedans."""
+    M = np.empty(len(assembly.components))
+    for j, (c, idx) in enumerate(zip(assembly.components, comp_nodes)):
+        if len(idx):
+            M[j] = values[idx].max()
+        else:
+            tri = sol.triangles[sol.piece == c.plate]
+            M[j] = _interpolate_in(sol.nodes, tri, sol.T, np.array([c.center]))[0]
+    return M
+
+
+def make_reference(assembly: Assembly, sizes=None) -> Reference:
+    sol = solve_levels(assembly, [REFERENCE_LEVEL] * len(assembly.plates), sizes)
+    comp_nodes = [nodes_in_rect(sol.nodes, c.rect) for c in assembly.components]
+    Mf = component_maxima(assembly, sol, comp_nodes, sol.T)
+    return Reference(sol.nodes, sol.T, sol.piece_nodes, comp_nodes, Mf, float(sol.T.max() - assembly.T_inf))
+
+
+# Références : petit cache en mémoire, et cache disque dans le dossier de l'empreinte physique
+_REF_CACHE: OrderedDict = OrderedDict()
+_REF_CACHE_SIZE = 16
+
+
+def _fingerprint(assembly: Assembly, sizes) -> str:
+    return hashlib.sha1((repr(assembly) + repr(list(sizes))).encode()).hexdigest()[:16]
+
+
+def reference(assembly: Assembly, cfg: dict | None = None, disk: bool = True) -> Reference:
+    """Référence de l'assemblage : mémoire, puis disque (results/cache/v3_<empreinte>/fine/),
+    sinon calculée (et écrite sur disque si disk). Le nom du fichier porte la graine et une
+    empreinte de l'assemblage lui-même : un assemblage modifié à la main ne relit pas celui
+    de sa graine."""
+    cfg = cfg or load_config()
+    sizes = level_sizes(cfg)
+    key = _fingerprint(assembly, sizes)
+    if key in _REF_CACHE:
+        _REF_CACHE.move_to_end(key)
+        return _REF_CACHE[key]
+    path = cache_dir(cfg, "fine") / f"{assembly.seed}_{key}.npz"
+    if disk and path.exists():
+        ref = _load_reference(path)
+    else:
+        ref = make_reference(assembly, sizes)
+        if disk:
+            _save_reference(ref, path)
+    _REF_CACHE[key] = ref
+    if len(_REF_CACHE) > _REF_CACHE_SIZE:
+        _REF_CACHE.popitem(last=False)
+    return ref
+
+
+def _pack(arrays) -> tuple[np.ndarray, np.ndarray]:
+    sizes = np.array([len(a) for a in arrays], dtype=np.int64)
+    flat = np.concatenate(arrays).astype(np.int32) if len(arrays) else np.zeros(0, np.int32)
+    return flat, sizes
+
+
+def _unpack(flat, sizes) -> list[np.ndarray]:
+    return list(np.split(flat.astype(np.int64), np.cumsum(sizes)[:-1])) if len(sizes) else []
+
+
+def _save_reference(ref: Reference, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    pn, pn_sizes = _pack(ref.piece_nodes)
+    cn, cn_sizes = _pack(ref.comp_nodes)
     tmp = path.with_suffix(f".{os.getpid()}.tmp")
     with open(tmp, "wb") as f:
-        np.savez(f, nodes=sol.nodes, T=sol.T, sizes=np.array([len(p) for p in sol.piece_nodes]),
-                 piece_nodes=np.concatenate(sol.piece_nodes).astype(np.int32))
+        np.savez(f, nodes=ref.nodes, T=ref.T, piece_nodes=pn, piece_sizes=pn_sizes, comp_nodes=cn,
+                 comp_sizes=cn_sizes, Mf=ref.Mf, dT_f=ref.dT_f)
     os.replace(tmp, path)
-    return sol
 
 
-# Interpolation P1 aux nœuds fins
+def _load_reference(path: Path) -> Reference:
+    with np.load(path) as d:
+        return Reference(d["nodes"], d["T"], _unpack(d["piece_nodes"], d["piece_sizes"]),
+                         _unpack(d["comp_nodes"], d["comp_sizes"]), d["Mf"], float(d["dT_f"]))
+
+
+# Interpolation P1 aux nœuds de référence
 def _local_coords(tri: np.ndarray, p: np.ndarray) -> np.ndarray:
     """Coordonnées barycentriques de p dans les triangles tri (..., 3, 2) -> (..., 3)."""
     a, b, c = tri[..., 0, :], tri[..., 1, :], tri[..., 2, :]
@@ -149,76 +206,66 @@ def _interpolate_in(nodes, triangles, values, points, k=8):
     return (lam_best * values[triangles[chosen]]).sum(axis=1)
 
 
-def interpolate_on(sol: Solution, ref: Solution) -> np.ndarray:
-    """T de `sol` évalué aux nœuds de `ref`, pièce par pièce (les deux maillages ont les
-    mêmes plaques, donc un nœud de la pièce i de ref est dans les triangles de la pièce i de sol)."""
+def interpolate_on(sol: Solution, ref) -> np.ndarray:
+    """T de `sol` évalué aux nœuds de `ref`, plaque par plaque (les deux maillages ont les mêmes
+    plaques, donc un nœud de la plaque i de ref est dans les triangles de la plaque i de sol)."""
     out = np.empty(len(ref.nodes))
     for i, idx in enumerate(ref.piece_nodes):
         out[idx] = _interpolate_in(sol.nodes, sol.triangles[sol.piece == i], sol.T, ref.nodes[idx])
     return out
 
 
-# Récompense
-def danger(T, T_crit: float, delta: float, tau: float):
-    """S(T) = sigma((T - (T_crit - delta)) / tau), docs/recompense.md §6.1."""
-    return expit((np.asarray(T) - (T_crit - delta)) / tau)
-
-
-def components(assembly: Assembly, levels, ref: Solution | None = None, cfg: dict | None = None) -> dict:
-    """Les trois termes de la pénalité et ce qui sert à l'évaluation (M_i^f, M_i^g, N)."""
-    c = (cfg or load_config())["recompense"]
-    ref = ref if ref is not None else fine_reference(assembly)
+# Termes bruts et récompense
+def raw_terms(assembly: Assembly, levels, ref: Reference, sizes=None) -> tuple[int, float, np.ndarray]:
+    """(N, Err en K, M^g par composant) de l'action `levels`. Err en K = moyenne sur les plaques
+    de la moyenne de |T_f - T_g| sur leurs nœuds de référence."""
     levels = [int(lv) for lv in levels]
-    n = len(assembly.plates)
-    Mf = ref.maxima
-    if all(lv == REFERENCE_LEVEL for lv in levels):            # l'action de référence, par définition
-        return {"tps": 1.0, "err": 0.0, "seuil": 0.0, "Mf": Mf, "Mg": Mf.copy(),
-                "N": len(ref.nodes), "N_f": len(ref.nodes), "dT_f": heating(ref, assembly)}
-
-    sol = solve_levels(assembly, levels)
-    tps = (len(sol.nodes) / len(ref.nodes)) ** c["exposant_tps"]
+    if all(lv == REFERENCE_LEVEL for lv in levels):          # l'action de référence elle-même
+        return len(ref.nodes), 0.0, ref.Mf.copy()
+    sol = solve_levels(assembly, levels, sizes)
     Tg = interpolate_on(sol, ref)
-    E = np.array([np.abs(ref.T[idx] - Tg[idx]).mean() for idx in ref.piece_nodes])
-    err = float(E.mean()) if c["err_normalise_par_n"] else float(E.sum())
-    Mg = sol.maxima
-    S = lambda T: danger(T, assembly.T_crit, c["delta_K"], c["tau_K"])  # noqa: E731
-    seuil = float(np.abs(S(Mg) - S(Mf)).sum())
-    if c["seuil_normalise_par_n"]:
-        seuil /= n
-    return {"tps": float(tps), "err": err, "seuil": seuil, "Mf": Mf, "Mg": Mg,
-            "N": len(sol.nodes), "N_f": len(ref.nodes), "dT_f": heating(ref, assembly)}
+    err_K = float(np.mean([np.abs(ref.T[idx] - Tg[idx]).mean() for idx in ref.piece_nodes]))
+    return len(sol.nodes), err_K, component_maxima(assembly, sol, ref.comp_nodes, Tg)
 
 
-def heating(ref: Solution, assembly: Assembly) -> float:
-    """Delta T_f = max T_f - T_inf : échauffement de la référence fine [K]."""
-    return float(ref.T.max() - assembly.T_inf)
+def danger(T, T_crit, delta: float, tau: float):
+    """S(T) = σ((T - (T_crit - δ)) / τ), docs/recompense.md §6.1 (T_crit propre à chaque composant)."""
+    return expit((np.asarray(T) - (np.asarray(T_crit) - delta)) / tau)
 
 
-def combine(tps, err, seuil, cfg: dict | None = None, dT_f=None):
-    """r = -(alpha Tps + beta Err + gamma Seuil), avec Err / Delta T_f si "err_relatif" (v2)."""
-    c = (cfg or load_config())["recompense"]
-    if c.get("err_relatif", False):
-        if dT_f is None:
-            raise ValueError("err_relatif : Delta T_f est nécessaire")
-        err = err / dT_f
-    return -(c["alpha"] * tps + c["beta"] * err + c["gamma"] * seuil)
+def reward_terms(N, err_K, Mg, info: Info, rc: dict):
+    """(Tps, Err relatif, Seuil) à partir des termes bruts ; N, err_K de forme (...), Mg (..., m)."""
+    tps = (np.asarray(N, dtype=float) / info.N_f) ** rc["exposant_tps"]
+    err = np.asarray(err_K, dtype=float) / info.dT_f
+    S = lambda T: danger(T, info.T_crit, rc["delta_K"], rc["tau_K"])  # noqa: E731
+    seuil = np.abs(S(np.asarray(Mg, dtype=float)) - S(info.Mf)).mean(axis=-1)
+    return tps, err, seuil
 
 
-def components_task(args) -> list[tuple]:
-    """Pour un pool : args = (assembly, actions, cache_dir) -> [(tps, err, seuil, Mg), ...],
-    une seule référence fine pour toutes les actions de l'assemblage."""
-    assembly, actions, cache_dir = args
-    cfg = load_config()
-    ref = fine_reference_disk(assembly, cache_dir) if cache_dir else fine_reference(assembly)
-    out = []
-    for a in actions:
-        d = components(assembly, a, ref=ref, cfg=cfg)
-        out.append((d["tps"], d["err"], d["seuil"], tuple(float(m) for m in d["Mg"]), d["dT_f"]))
-    return out
+def combine(tps, err, seuil, rc: dict):
+    """r = -(alpha Tps + beta Err + gamma Seuil)."""
+    return -(rc["alpha"] * tps + rc["beta"] * err + rc["gamma"] * seuil)
 
 
-def reward(assembly: Assembly, levels) -> tuple[float, float, float, float]:
-    """(r, Tps, Err, Seuil) de l'action `levels` sur `assembly`."""
-    cfg = load_config()
-    d = components(assembly, levels, cfg=cfg)
-    return combine(d["tps"], d["err"], d["seuil"], cfg, d["dT_f"]), d["tps"], d["err"], d["seuil"]
+def reward(assembly: Assembly, levels, cfg: dict | None = None) -> tuple[float, float, float, float]:
+    """(r, Tps, Err, Seuil) de l'action `levels` (référence calculée en mémoire, sans disque)."""
+    cfg = cfg or load_config()
+    ref = reference(assembly, cfg, disk=False)
+    N, err_K, Mg = raw_terms(assembly, levels, ref, level_sizes(cfg))
+    tps, err, seuil = reward_terms(N, err_K, Mg, ref.info(assembly), cfg["recompense"])
+    return float(combine(tps, err, seuil, cfg["recompense"])), float(tps), float(err), float(seuil)
+
+
+def raw_terms_task(args) -> list[tuple]:
+    """Pour un pool : args = (assemblage, actions, cfg) -> [(N, err_K, Mg), ...], une seule
+    référence (lue ou écrite sur disque) pour toutes les actions de l'assemblage."""
+    assembly, actions, cfg = args
+    ref = reference(assembly, cfg)
+    sizes = level_sizes(cfg)
+    return [raw_terms(assembly, a, ref, sizes) for a in actions]
+
+
+def info_task(args) -> Info:
+    """Pour un pool : args = (assemblage, cfg) -> Info (calcule et écrit la référence au besoin)."""
+    assembly, cfg = args
+    return reference(assembly, cfg).info(assembly)
