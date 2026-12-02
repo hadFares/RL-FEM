@@ -36,6 +36,10 @@ Remplace la version réduite (ND07 : 35 exemples, src/imitation.py --source cali
 Lancer avec :
     uv run python src/imitation_complete.py cibles --n 500      (~1 h 30 avec 10 processus)
     uv run python src/imitation_complete.py apprentissage
+  ou, professeur « un pas » et réseau résiduel (docs/plan_reparation_gnn.md, T1 et T5) :
+    uv run python src/imitation_complete.py cibles --un-pas --n 2000 --dossier results/v3/professeur_un_pas
+    uv run python src/imitation_complete.py apprentissage --dossier results/v3/professeur_un_pas
+                                  --architecture residuelle --K 3 --pertes dure,douce:0.003,regret --tailles 250,500,1000
     uv run python src/evaluate.py --departs 1,2,3 --aleatoire 16 --imitation results/v3/imitation_complete
                                   --sortie results/v3/eval_imitation.json --figures figures/v3/imitation_complete
 Écrit dans results/v3/imitation_complete/ : cibles.json, cibles.log, imitation.json,
@@ -193,12 +197,13 @@ def argmax_actions(policy, graphs, seeds):
         return [tuple(int(v) for v in policy.log_probs(*graphs[s]).argmax(0)) for s in seeds]
 
 
-def fit(cfg, norm, graphs, targets, learn, perte, valider, seed=0):
+def fit(cfg, norm, graphs, targets, learn, perte, valider, seed=0, architecture="profonde", K=None):
     """Adam sur la perte. Toutes les EVAL_EVERY époques, valider(policy) donne le r moyen de
     l'argmax sur les assemblages d'arrêt ; on garde l'état au meilleur r et on s'arrête après
     PATIENCE mesures sans progrès."""
     torch.manual_seed(seed)
-    policy = make_policy(len(FEATURES), cfg["K"], cfg["politique"]["cachee"], len(level_sizes(cfg)))
+    policy = make_policy(len(FEATURES), cfg["K"] if K is None else K, cfg["politique"]["cachee"],
+                         len(level_sizes(cfg)), architecture)
     policy.set_normalization(*norm)
     opt = torch.optim.Adam(policy.parameters(), lr=LR)
     rng = np.random.default_rng(seed)
@@ -275,7 +280,8 @@ def main_apprentissage(cfg, args, out):
                          "apprentissage": n_max, "arret": N_ARRET,
                          "niveaux": [float(np.mean(target_levels == lv)) for lv in range(L)],
                          "resolutions_moyennes": float(np.mean([cibles[s]["resolutions"] for s in cibles]))},
-              "calibration_tenus_a_l_ecart": len(seeds_cal), "tailles": tailles, "pertes": {}}
+              "calibration_tenus_a_l_ecart": len(seeds_cal), "tailles": tailles, "pertes": {},
+              "architecture": args.architecture, "K": cfg["K"] if args.K is None else args.K}
     log(f"{n_max} assemblages d'apprentissage, {N_ARRET} d'arrêt, {len(seeds_cal)} de calibration tenus à l'écart ; "
         f"niveaux des cibles {' / '.join(f'{100 * u:.0f}' for u in report['cibles']['niveaux'])} %")
 
@@ -307,7 +313,8 @@ def main_apprentissage(cfg, args, out):
         def run(perte, taille, adjacency):
             learn, g, t = learn_all[:taille], graphs[adjacency], time.time()
             policy, info = fit(cfg, (data.x_mean, data.x_std, data.a_scale if adjacency else 1.0), g, targets,
-                               np.array(learn), perte, lambda p: float(rewards(arret, argmax_actions(p, g, arret)).mean()))
+                               np.array(learn), perte, lambda p: float(rewards(arret, argmax_actions(p, g, arret)).mean()),
+                               architecture=args.architecture, K=args.K)
             r_c, rec_cal = on_calibration(argmax_actions(policy, g, seeds_cal))
             # Ajustement : sur des assemblages d'apprentissage, par rapport à leurs cibles
             fs = learn[:N_AJUSTEMENT]
@@ -372,6 +379,9 @@ def main():
     ap.add_argument("--tailles", default=",".join(map(str, TAILLES)), help="apprentissage : points de la courbe")
     ap.add_argument("--dossier", default="results/v3/imitation_complete")
     ap.add_argument("--processus", type=int)
+    ap.add_argument("--architecture", choices=["profonde", "residuelle"], default="profonde",
+                    help="apprentissage : architecture de la GNN (docs/plan_reparation_gnn.md, T2)")
+    ap.add_argument("--K", type=int, default=None, help="apprentissage : couches (défaut : K de la configuration)")
     args = ap.parse_args()
     args.pertes = args.pertes.split(",")
     for p in args.pertes:

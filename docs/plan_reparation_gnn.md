@@ -118,12 +118,12 @@ de l'échec).
 
 ### T3. Test d'architecture sur H1 (30 min de code, ~5 min de calcul) → G1
 
-`scripts/test_h1.py` : étiquettes `baselines.h1_action(a, *cal["H1"])` sur les graines
+`scripts/imitation_h1.py` (pas `test_h1.py` : pytest le ramasserait) : étiquettes `baselines.h1_action(a, *cal["H1"])` sur les graines
 d'entraînement 0 à 1 999, sans résolution. Apprentissage sur 0 à 1 599, mesure sur 1 600 à 1 999.
 Entropie croisée, Adam 1e-3, lots de 32 graphes, 20 époques. Trois réseaux : profond K = 11
 (actuel), résiduel K = 3, résiduel K = 0 (sans graphe). Mesure : accord plaque par plaque sur les
 assemblages tenus à l'écart, global et par type de plaque (composant, voisine, loin). On garde
-le résiduel K = 3 dans `results/v3/h1/model.pt` (départ de secours) ; on écrit `results/v3/h1/test_h1.json`.
+le résiduel K = 3 dans `results/v3/h1/model.pt` (départ de secours) ; on écrit `results/v3/h1/imitation_h1.json`.
 
 **G1** : résiduel K = 3 ≥ 95 % (≥ 90 % sur les voisines). Attendu : profond nettement plus bas ;
 sans graphe incapable de distinguer « voisine » de « loin », ce qui mesure l'apport du graphe.
