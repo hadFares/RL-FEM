@@ -14,7 +14,12 @@ fausses alertes (M_f <= T_crit < M_g, rapporté aux composants avec M_f <= T_cri
 verdict par assemblage (« au moins un composant dépasse » comme en référence). Écarts appariés
 avec erreurs types ; ventilation par n.
 
-Lancer avec : uv run python src/evaluate.py [--processus 7] [--ppo results/v3/ppo]
+GNN supplémentaires (docs/plan_reparation_gnn.md, T8) : --gnn nom=chemin/model.pt, répétable ;
+l'argmax de chacune est évalué (méthode gnn_<nom>, sans graphe si le modèle l'indique) et sert de
+départ supplémentaire à l'oracle, comme l'action de la GNN PPO (ND09) ; écarts appariés contre le
+meilleur uniforme, H1, H2 et la GNN PPO.
+
+Lancer avec : uv run python src/evaluate.py [--processus 7] [--ppo results/v3/ppo] [--gnn nom=chemin/model.pt ...]
 Écrit results/v3/eval.json et figures/v3/{erreur_cout, courbes_entrainement, niveaux}.png.
 """
 
@@ -43,7 +48,7 @@ N_STOCHASTIC = 16
 
 def load_policy(path):
     m = torch.load(path, weights_only=False)
-    policy = make_policy(m["in_dim"], m["K"], m["hidden"], m["L"])
+    policy = make_policy(m["in_dim"], m["K"], m["hidden"], m["L"], m.get("architecture", "profonde"))
     policy.load_state_dict(m["state_dict"])
     return policy.eval(), m
 
@@ -193,7 +198,13 @@ def main():
     ap.add_argument("--figures", default=None, help="dossier des figures (défaut : figures/v3)")
     ap.add_argument("--departs", default=None, help="départs uniformes de l'oracle, ex. 1,2,3 (ND09)")
     ap.add_argument("--aleatoire", type=int, default=baselines.N_RANDOM, help="tirages de la politique aléatoire")
+    ap.add_argument("--gnn", action="append", default=[], metavar="NOM=CHEMIN",
+                    help="GNN supplémentaire (model.pt), évaluée en argmax et donnée comme départ à l'oracle ; répétable")
     args = ap.parse_args()
+    pieces = [s.split("=", 1) for s in args.gnn]
+    specs = dict(p for p in pieces if len(p) == 2)
+    if len(specs) != len(args.gnn) or any(not n or not p for n, p in specs.items()):
+        ap.error("--gnn attend nom=chemin, avec des noms distincts")
     starts = [int(x) for x in args.departs.split(",")] if args.departs else None
     cfg = load_config()
     if "gel" not in cfg or cfg["gel"]["empreinte_physique"] != physics_hash(cfg):
@@ -208,12 +219,18 @@ def main():
     gnn = [tuple(int(v) for v in P.argmax(0)) for P in P_ppo]
     imit, _ = load_policy(ROOT / args.imitation / "model.pt")
     imit_ng, _ = load_policy(ROOT / args.imitation / "model_sans_graphe.pt")
+    extra = {}
+    for name, path in specs.items():
+        pol, rec = load_policy(ROOT / path)
+        extra[name] = [tuple(int(v) for v in P.argmax(0))
+                       for P in gnn_probs(pol, test, adjacency=not rec.get("sans_graphe", False))]
 
     with parallel.make_pool(args.processus or cfg["budget"]["processus"]) as pool:
         ev = Evaluator(cfg, pool)
         keys = ev.add(test)
-        res = run_oracle(ev, keys, {"gel": rc}, extra_starts={k: [a] for k, a in zip(keys, gnn)},
-                         uniform_starts=starts)
+        res = run_oracle(ev, keys, {"gel": rc}, uniform_starts=starts,
+                         extra_starts={k: [a] + [acts[j] for acts in extra.values()]
+                                       for j, (k, a) in enumerate(zip(keys, gnn))})
         est = pool.map(baselines.h2_estimates_task, [(a, cfg) for a in test], chunksize=1)
         methods = {
             "oracle": [[res[(k, "gel")]["action"]] for k in keys],
@@ -227,6 +244,7 @@ def main():
             "gnn_imitation": [[tuple(int(v) for v in P.argmax(0))] for P in gnn_probs(imit, test)],
             "gnn_imitation_sans_graphe": [[tuple(int(v) for v in P.argmax(0))]
                                           for P in gnn_probs(imit_ng, test, adjacency=False)],
+            **{f"gnn_{name}": [[a] for a in acts] for name, acts in extra.items()},
         }
         ev.ensure((k, a) for acts in methods.values() for k, al in zip(keys, acts) for a in al)
         ev.save()
@@ -249,10 +267,13 @@ def main():
              for other in ("meilleur_uniforme", "H1", "H2", "gnn_imitation", "gnn_ppo_stochastique", "aleatoire")}
     pairs["gnn_imitation - gnn_imitation_sans_graphe"] = paired(per_asm["gnn_imitation"],
                                                                 per_asm["gnn_imitation_sans_graphe"])
+    for name in extra:
+        for other in ("meilleur_uniforme", "H1", "H2", "gnn_ppo"):
+            pairs[f"gnn_{name} - {other}"] = paired(per_asm[f"gnn_{name}"], per_asm[other])
     out = {
         "empreinte_physique": physics_hash(cfg), "graines_test": cfg["graines"]["test"], "n_assemblages": len(test),
         "poids": {"beta": rc["beta"], "gamma": rc["gamma"]}, "meilleur_uniforme": best,
-        "departs_uniformes_oracle": starts, "tirages_aleatoire": args.aleatoire,
+        "departs_uniformes_oracle": starts, "tirages_aleatoire": args.aleatoire, "gnn_supplementaires": specs,
         "marge_relative": margin / abs(results["meilleur_uniforme"]["r"]),
         "methodes": results, "ecarts_apparies": pairs, "par_n": by_n,
         "oracle_depart_gnn_gagnant": int(sum(res[(k, "gel")]["depart"] == g for k, g in zip(keys, gnn))),
@@ -267,7 +288,8 @@ def main():
     figures = ROOT / args.figures if args.figures else figures_dir(cfg)
     figures.mkdir(parents=True, exist_ok=True)
     plot_error_cost(results, figures, best, L)
-    plot_levels(results, figures, ["oracle", "gnn_ppo", "gnn_imitation", "H2", "meilleur_uniforme"], L)
+    plot_levels(results, figures, ["oracle", "gnn_ppo", "gnn_imitation", "H2", "meilleur_uniforme"]
+                + [f"gnn_{name}" for name in extra], L)
     plot_training(ROOT / args.ppo, figures, L)
     print(json.dumps({k: v for k, v in out.items() if k != "actions"}, indent=1))
 
