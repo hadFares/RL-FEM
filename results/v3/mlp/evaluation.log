@@ -1,0 +1,21 @@
+Calibration sur 50 assemblages...
+  calibration : meilleur uniforme = 2 mm (r = -0.2787)
+  calibration : meilleur H1 = (1, 2, 3) (r = -0.2348)
+  calibration : meilleur H2 = (5.0, 462.978070587554, 1, 2) (r = -0.2327)
+Test sur 100 assemblages...
+Oracle sur 20 assemblages...
+100 assemblages de test ; référence des comparaisons : tout 2 mm (meilleur sur la calibration)
+  mlp (graine_0)                     r moyen  -0.1815 | écart à l'oracle 0.0410 | mieux que tout 2 mm sur 92, moins bien sur 8
+  mlp (graine_1)                     r moyen  -0.1772 | écart à l'oracle 0.0438 | mieux que tout 2 mm sur 93, moins bien sur 7
+  mlp (sans_voisinage_graine_0)      r moyen  -0.1907 | écart à l'oracle 0.0694 | mieux que tout 2 mm sur 88, moins bien sur 12
+  tout 1 mm                          r moyen  -1.0000 | écart à l'oracle 0.9291
+  tout 2 mm                          r moyen  -0.2465 | écart à l'oracle 0.1275
+  tout 4 mm                          r moyen  -0.3726 | écart à l'oracle 0.1982
+  tout 8 mm                          r moyen  -0.8190 | écart à l'oracle 0.4977
+  tout un nœud                       r moyen  -2.1196 | écart à l'oracle 1.1202
+  heuristique                        r moyen  -0.1973 | écart à l'oracle 0.0712
+  H1 (1, 2, 3)                       r moyen  -0.1934 | écart à l'oracle 0.0701
+  H2 (5.0, 462.978070587554, 1, 2)   r moyen  -0.1948 | écart à l'oracle 0.0618
+  aleatoire                          r moyen  -0.8099 | écart à l'oracle 0.5317
+  oracle                             r moyen  -0.0709 | écart à l'oracle 0.0000
+Résultats écrits dans C:\Users\karam\work\RL-FEM\results\v3\mlp\evaluation.csv

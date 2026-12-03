@@ -1,19 +1,22 @@
-"""Comparaison des choix de maillage : temps de calcul, erreur, coût mémoire.
+"""Comparaison des choix de maillage sur le problème v3 : temps de calcul, erreur, coût mémoire.
+
+Problème v3 (Fares, branche complexification-modele) : 10 à 12 plaques, chauffées par de petits
+composants posés sur certaines plaques (chacun avec sa puissance et sa température critique
+T_crit), refroidies par de l'air dont le coefficient d'échange h(s) décroît le long de
+l'écoulement. Chaque plaque reçoit un des L = 5 niveaux de maillage de config/v3.json :
+1 mm, 2 mm, 4 mm, 8 mm ou « un nœud ». Le niveau 0 (1 mm partout) est la référence.
 
 Pour chaque assemblage tiré et chaque choix (un niveau par plaque) :
   1. on maille avec `build_mesh` ;
-  2. on résout la chaleur stationnaire en P1 (scikit-fem) ;
-  3. on compare la température max de chaque plaque à la référence (tout fin).
+  2. on résout la chaleur stationnaire en P1 avec le solveur v3 de Fares (src/heat.py) ;
+  3. on compare à la référence : erreur sur le champ, température max de chaque composant,
+     verdict « le composant dépasse-t-il T_crit ? », et récompense r de Fares (src/env.py).
 
-Équation sur chaque plaque (convection sur les deux faces, bords latéraux isolés) :
-    -div(k e grad T) + 2 h (T - T_inf) = q
-Forme faible : ∫ k e ∇T·∇v + ∫ 2h T v = ∫ (q + 2h T_inf) v
-
-Niveau "un nœud" : tous les nœuds de la plaque sont contraints à une même
-température (T = P t, système réduit Pᵀ A P). Les nœuds d'interface étant
-partagés, deux plaques "un nœud" en contact finissent à la même température.
+Équation sur chaque plaque (convection sur les deux faces et par la tranche du bord extérieur) :
+    -div(k e grad T) + 2 h(s) (T - T_inf) = q,   q = puissance des composants par unité d'aire
 
 Lancer depuis la racine du projet :  uv run python src/benchmark.py
+Résultats : results/v3/benchmark.csv (détail) et results/v3/benchmark_resume.csv (moyennes).
 """
 
 import csv
@@ -22,126 +25,93 @@ import tracemalloc
 from pathlib import Path
 
 import numpy as np
-import scipy.sparse as sp
-from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import spsolve
-from skfem import Basis, ElementTriP1, MeshTri
-from skfem.models.poisson import laplace, mass, unit_load
+from skfem import solve
 
+import env
 from assembly import Assembly
-from generator import contact_length, generate_assembly
-from mesh import COARSE as GROSSIER, FINE as FIN, ONE_NODE as UN_NOEUD, Mesh, build_mesh
+from config import load_config, results_dir
+from generator import generate_assembly
+from graph import adjacency
+from heat import assemble_heat
+from mesh import REFERENCE_LEVEL, build_mesh, level_names, level_sizes
+
+# Niveaux de maillage (indices dans config["niveaux"]["tailles_mm"] = [1, 2, 4, 8, 1000] mm)
+SIZES = level_sizes()                # taille de maille de chaque niveau [mm]
+L = len(SIZES)                       # nombre de niveaux
+FIN = SIZES.index(2.0)               # 2 mm : le plus fin après la référence (1 mm)
+MOYEN = SIZES.index(4.0)             # 4 mm
+GROSSIER = SIZES.index(8.0)          # 8 mm
+UN_NOEUD = L - 1                     # taille plus grande que le domaine : « un nœud »
 
 
 # Solveur
-def solve_heat(assembly: Assembly, mesh: Mesh, levels: list[int]) -> tuple[np.ndarray, int, int]:
-    """Résout l'équation de la chaleur stationnaire sur tout l'assemblage.
+def solve_heat(assembly: Assembly, levels) -> tuple[env.Solution, int, dict]:
+    """Maille et résout l'équation de la chaleur, en mesurant le coût de chaque étape.
 
-    Éléments finis P1 sur les triangles du maillage. Pour chaque plaque i, on
-    ajoute sa contribution au système global A T = b :
-        A += k_i e_i * (matrice de rigidité de la plaque)
-           + 2 h     * (matrice de masse de la plaque)
-        b += (q_i + 2 h T_inf) * (intégrale des fonctions de base sur la plaque)
-    Le facteur 2 vient de la convection sur les deux faces de la plaque.
-    Les bords des plaques ne sont pas refroidis (condition naturelle : isolés).
-
-    Les plaques au niveau UN_NOEUD sont ensuite réduites à une seule inconnue
-    (voir `_reduction`) : on résout Pᵀ A P t = Pᵀ b, puis T = P t.
+    Le temps de maillage (Gmsh) et le temps de résolution (assemblage + solveur) sont mesurés
+    séparément. Le pic mémoire est mesuré par `tracemalloc` pendant la résolution seulement :
+    il ne voit que les allocations Python et numpy, pas celles de Gmsh ni de la factorisation
+    creuse (code C).
 
     Paramètres
     ----------
-    assembly : l'assemblage (propriétés des plaques, h, T_inf).
-    mesh     : le maillage produit par `build_mesh` avec les mêmes `levels`.
-    levels   : niveau de chaque plaque (FIN, GROSSIER ou UN_NOEUD).
+    assembly : l'assemblage (plaques, composants, écoulement).
+    levels   : niveau de chaque plaque (0 = 1 mm, ..., L - 1 = un nœud).
 
     Renvoie
     -------
-    tmax : (n_plaques,) température maximale de chaque plaque.
-    ndof : nombre d'inconnues du système effectivement résolu.
+    sol  : la solution (nœuds, triangles, plaque de chaque triangle, température T aux nœuds).
     nnz  : nombre de coefficients non nuls de la matrice résolue.
+    cout : temps de maillage t_mesh [s], de résolution t_solve [s], pic mémoire peak_mb [Mo].
     """
-    # Maillage au format scikit-fem : coordonnées (2, N) et triangles (3, M)
-    m = MeshTri(np.ascontiguousarray(mesh.nodes.T), np.ascontiguousarray(mesh.triangles.T))
-    n_nodes = mesh.nodes.shape[0]
+    t0 = time.perf_counter()
+    mesh = build_mesh(assembly, list(levels), SIZES)
+    t1 = time.perf_counter()
 
-    # Assemblage plaque par plaque (chaque plaque a ses propres k, e, q)
-    A = sp.csr_matrix((n_nodes, n_nodes))
-    b = np.zeros(n_nodes)
-    for i, p in enumerate(assembly.plates):
-        # Base restreinte aux triangles de la plaque i (matrices de taille globale)
-        basis = Basis(m, ElementTriP1(), elements=np.flatnonzero(mesh.piece == i))
-        A = A + p.k * p.e * laplace.assemble(basis) + 2 * assembly.h * mass.assemble(basis)
-        b += (p.q + 2 * assembly.h * assembly.T_inf) * unit_load.assemble(basis)
+    tracemalloc.start()  # suivi mémoire limité à la résolution
+    problem = assemble_heat(assembly, mesh)
+    T = solve(problem.A, problem.b)
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    t2 = time.perf_counter()
 
-    # Réduction des plaques "un nœud", puis résolution du système réduit
-    P = _reduction(mesh, levels)
-    A_r = (P.T @ A @ P).tocsc()
-    T = P @ spsolve(A_r, P.T @ b)  # retour à une température par nœud
-
-    # Température max de chaque plaque = max sur ses nœuds
-    tmax = np.array([T[np.unique(mesh.triangles[mesh.piece == i])].max()
-                     for i in range(len(assembly.plates))])
-    return tmax, A_r.shape[0], A_r.nnz
+    sol = env.Solution(mesh.nodes, mesh.triangles, mesh.piece, T)
+    return sol, problem.A.nnz, {"t_mesh": t1 - t0, "t_solve": t2 - t1, "peak_mb": peak / 1e6}
 
 
-def _reduction(mesh: Mesh, levels: list[int]) -> sp.csr_matrix:
-    """Construit la matrice de réduction P qui passe des inconnues aux nœuds.
-
-    P a une ligne par nœud du maillage et une colonne par inconnue, avec un
-    seul 1 par ligne : T_nœuds = P @ t_inconnues.
-
-    - Un nœud qui n'appartient à aucune plaque UN_NOEUD garde sa propre inconnue.
-    - Tous les nœuds d'une plaque UN_NOEUD partagent une même inconnue
-      (température uniforme sur la plaque).
-    - Si deux plaques UN_NOEUD se touchent, elles partagent des nœuds
-      d'interface : elles sont alors fusionnées en une seule inconnue.
-
-    Les groupes sont trouvés comme composantes connexes d'un graphe biparti
-    nœuds <-> plaques UN_NOEUD (une arête quand le nœud appartient à la plaque).
+def compare(assembly: Assembly, sol: env.Solution, ref: env.Reference) -> tuple[float, np.ndarray]:
+    """Compare une solution à la référence, comme la récompense de Fares (src/env.py).
 
     Paramètres
     ----------
-    mesh   : le maillage.
-    levels : niveau de chaque plaque.
+    assembly : l'assemblage.
+    sol      : la solution à comparer.
+    ref      : la référence (tout au niveau 0), donnée par env.make_reference.
 
     Renvoie
     -------
-    P : matrice creuse (n_nœuds, n_inconnues). L'identité s'il n'y a aucune
-        plaque UN_NOEUD.
+    err_K : erreur moyenne [K] : pour chaque plaque, moyenne de |T_ref - T| sur ses nœuds de
+            référence, puis moyenne sur les plaques ;
+    Mg    : (m,) température maximale de chaque composant avec cette solution [°C].
     """
-    n_nodes = mesh.nodes.shape[0]
-    lumped = [i for i, lv in enumerate(levels) if lv == UN_NOEUD]
-    if not lumped:  # rien à réduire
-        return sp.identity(n_nodes, format="csr")
-
-    # Graphe : sommets 0..n_nodes-1 = nœuds, sommets n_nodes+j = j-ième plaque UN_NOEUD
-    rows, cols = [], []
-    for j, i in enumerate(lumped):
-        nodes = np.unique(mesh.triangles[mesh.piece == i])  # nœuds de la plaque i
-        rows.append(nodes)
-        cols.append(np.full(len(nodes), n_nodes + j))       # reliés au sommet de la plaque
-    rows, cols = np.concatenate(rows), np.concatenate(cols)
-    size = n_nodes + len(lumped)
-    G = sp.coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(size, size))
-
-    # Composantes connexes = groupes de nœuds à température commune
-    _, comp = connected_components(G, directed=False)
-
-    # Renumérote les composantes des nœuds en 0, 1, 2... : ce sont les inconnues
-    _, dof = np.unique(comp[:n_nodes], return_inverse=True)
-    return sp.csr_matrix((np.ones(n_nodes), (np.arange(n_nodes), dof)), shape=(n_nodes, dof.max() + 1))
+    Tg = env.interpolate_on(sol, ref)  # T de la solution, aux nœuds du maillage de référence
+    err_K = float(np.mean([np.abs(ref.T[idx] - Tg[idx]).mean() for idx in ref.piece_nodes]))
+    return err_K, env.component_maxima(assembly, sol, ref.comp_nodes, Tg)
 
 
 # Choix de maillage : assemblage -> un niveau par plaque
-def heuristic(assembly: Assembly) -> list[int]:
+def heuristic(assembly: Assembly) -> tuple[int, ...]:
     """Choix de maillage heuristique, écrit à la main (base de comparaison pour le RL).
 
     Règles, appliquées dans cet ordre pour chaque plaque :
-      1. la plaque source (q > 0) et les plaques qui la touchent -> FIN
-         (c'est là que la chaleur entre et que les gradients sont forts) ;
-      2. les autres plaques bonnes conductrices (k >= 50)       -> UN_NOEUD
-         (température quasi uniforme loin de la source) ;
-      3. toutes les autres plaques                              -> GROSSIER.
+      1. les plaques qui portent un composant                 -> FIN (2 mm)
+         (c'est là que la chaleur entre et qu'on compare la température à T_crit) ;
+      2. les plaques qui touchent une plaque à composant      -> MOYEN (4 mm)
+         (la chaleur y passe encore avec de forts gradients) ;
+      3. les autres plaques bonnes conductrices (k >= 50)     -> UN_NOEUD
+         (température quasi uniforme loin des composants) ;
+      4. toutes les autres plaques                            -> GROSSIER (8 mm).
+    Le niveau 0 (1 mm) n'est jamais utilisé : c'est la référence, trop coûteuse.
 
     Paramètres
     ----------
@@ -151,120 +121,93 @@ def heuristic(assembly: Assembly) -> list[int]:
     -------
     levels : niveau choisi pour chaque plaque, dans l'ordre de `assembly.plates`.
     """
-    rects = [(p.x, p.y, p.width, p.height) for p in assembly.plates]
-    src = next(i for i, p in enumerate(assembly.plates) if p.q > 0)  # indice de la source
+    porteuses = {c.plate for c in assembly.components}  # plaques qui portent un composant
+    A = adjacency(assembly)                             # A[i, j] > 0 : les plaques i et j se touchent
     levels = []
     for i, p in enumerate(assembly.plates):
-        c = contact_length(rects[i], rects[src])  # None si pas de contact avec la source
-        if i == src or (c is not None and c > 0):
-            levels.append(FIN)        # règle 1 : source ou voisine de la source
+        if i in porteuses:
+            levels.append(FIN)        # règle 1 : porte un composant
+        elif any(A[i, j] > 0 for j in porteuses):
+            levels.append(MOYEN)      # règle 2 : touche une plaque à composant
         elif p.k >= 50:
-            levels.append(UN_NOEUD)   # règle 2 : bon conducteur
+            levels.append(UN_NOEUD)   # règle 3 : bon conducteur
         else:
-            levels.append(GROSSIER)   # règle 3 : le reste
-    return levels
+            levels.append(GROSSIER)   # règle 4 : le reste
+    return tuple(levels)
 
 
 # Tous les choix de maillage comparés : nom -> fonction (assemblage, rng) -> niveaux.
-# "tout fin" doit rester en premier : `benchmark` s'en sert comme référence.
+# "tout 1 mm" (la référence) reste en premier.
 POLICIES = {
-    "tout fin": lambda a, rng: [FIN] * len(a.plates),
-    "tout grossier": lambda a, rng: [GROSSIER] * len(a.plates),
-    "tout un nœud": lambda a, rng: [UN_NOEUD] * len(a.plates),
-    "aléatoire": lambda a, rng: rng.integers(3, size=len(a.plates)).tolist(),
+    **{f"tout {name}": (lambda a, rng, lv=lv: tuple([lv] * len(a.plates)))
+       for lv, name in enumerate(level_names(SIZES))},
+    "aléatoire": lambda a, rng: tuple(rng.integers(L, size=len(a.plates)).tolist()),
     "heuristique": lambda a, rng: heuristic(a),
 }
 
 
-# Mesure
-def run(assembly: Assembly, levels: list[int]) -> dict:
-    """Maille et résout un assemblage pour un choix de niveaux, en mesurant le coût.
-
-    Le temps de maillage (Gmsh) et le temps de résolution (assemblage + solveur)
-    sont mesurés séparément. Le pic mémoire est mesuré par `tracemalloc`
-    pendant la résolution seulement : il ne voit que les allocations Python et
-    numpy, pas celles de Gmsh ni de la factorisation creuse (code C).
-
-    Paramètres
-    ----------
-    assembly : l'assemblage.
-    levels   : niveau de chaque plaque.
-
-    Renvoie
-    -------
-    Un dictionnaire avec :
-      tmax    : (n_plaques,) température max de chaque plaque ;
-      t_mesh  : temps de maillage [s] ;
-      t_solve : temps de résolution [s] ;
-      ndof    : nombre d'inconnues ;
-      nnz     : nombre de non-zéros de la matrice ;
-      peak_mb : pic mémoire Python pendant la résolution [Mo].
-    """
-    t0 = time.perf_counter()
-    mesh = build_mesh(assembly, levels)
-    t1 = time.perf_counter()
-
-    tracemalloc.start()  # suivi mémoire limité à la résolution
-    tmax, ndof, nnz = solve_heat(assembly, mesh, levels)
-    _, peak = tracemalloc.get_traced_memory()
-    tracemalloc.stop()
-    t2 = time.perf_counter()
-
-    return dict(tmax=tmax, t_mesh=t1 - t0, t_solve=t2 - t1, ndof=ndof, nnz=nnz, peak_mb=peak / 1e6)
-
-
 # Colonnes du CSV détaillé ; METRICS = celles qu'on moyenne dans le résumé
-COLUMNS = ["seed", "politique", "n_plaques", "niveaux", "t_maillage_s", "t_solveur_s", "inconnues",
-           "non_zeros", "pic_memoire_mo", "err_tmax_c", "err_relative", "decisions_fausses"]
-METRICS = COLUMNS[4:]
+COLUMNS = ["seed", "politique", "n_plaques", "n_composants", "niveaux", "t_maillage_s", "t_solveur_s",
+           "noeuds", "non_zeros", "pic_memoire_mo", "err_moy_K", "err_relative", "err_composants_K",
+           "decisions_fausses", "recompense"]
+METRICS = COLUMNS[5:]
 
 
-def benchmark(seeds, n_range=(8, 10)) -> list[dict]:
+def benchmark(seeds, cfg: dict) -> list[dict]:
     """Évalue tous les choix de maillage de `POLICIES` sur plusieurs assemblages.
 
-    Pour chaque graine, on génère un assemblage, puis on applique chaque
-    choix de maillage. Le premier ("tout fin") sert de référence pour les erreurs :
-      - err_tmax_c        : plus grand écart |Tmax - Tmax_ref| sur les plaques ;
-      - err_relative      : err_tmax_c / (max(Tmax_ref) - T_inf),
-                            c.-à-d. rapportée à l'échauffement maximal ;
-      - decisions_fausses : nombre de plaques dont le verdict "Tmax > T_crit"
-                            diffère de celui de la référence.
+    Pour chaque graine, on génère un assemblage, on calcule la référence (tout au niveau 0),
+    puis on applique chaque choix de maillage et on le compare à la référence :
+      - err_moy_K         : erreur moyenne sur le champ de température [K] (voir `compare`) ;
+      - err_relative      : err_moy_K / (max T_ref - T_inf), c.-à-d. rapportée à
+                            l'échauffement maximal (c'est le terme Err de la récompense) ;
+      - err_composants_K  : plus grand écart |M_j - M_j_ref| sur les composants [K] ;
+      - decisions_fausses : nombre de composants dont le verdict « M_j > T_crit,j »
+                            diffère de celui de la référence ;
+      - recompense        : r = -(alpha Tps + beta Err + gamma Seuil), poids de config/v3.json.
 
     Paramètres
     ----------
-    seeds   : graines des assemblages (ex. range(10)). Même graine = même assemblage.
-    n_range : (n_min, n_max), bornes du nombre de plaques par assemblage.
+    seeds : graines des assemblages (ex. range(10)). Même graine = même assemblage.
+    cfg   : configuration (config/v3.json) : générateur et poids de la récompense.
 
     Renvoie
     -------
     rows : une ligne (dict) par couple (assemblage, choix de maillage), avec les
            clés de `COLUMNS`. Prêt à être écrit par `write_csv`.
     """
+    rc = cfg["recompense"]
     rows = []
     for seed in seeds:
-        assembly = generate_assembly(n_range, seed)
+        assembly = generate_assembly(seed, cfg["generateur"])
         rng = np.random.default_rng(seed)  # pour le choix aléatoire, reproductible
-        ref = None
+        ref = env.make_reference(assembly, SIZES)
+        info = ref.info(assembly)          # N_f, échauffement, M_j de référence, T_crit,j
         for name, policy in POLICIES.items():
             levels = policy(assembly, rng)
-            r = run(assembly, levels)
-            if ref is None:  # premier passage = "tout fin" = référence
-                ref = r["tmax"]
-            err = np.abs(r["tmax"] - ref).max()  # pire plaque
+            sol, nnz, cout = solve_heat(assembly, levels)
+            if all(lv == REFERENCE_LEVEL for lv in levels):  # la référence elle-même : aucune erreur
+                err_K, Mg = 0.0, ref.Mf.copy()
+            else:
+                err_K, Mg = compare(assembly, sol, ref)
+            tps, err, seuil = env.reward_terms(len(sol.nodes), err_K, Mg, info, rc)
             rows.append({
                 "seed": seed,
                 "politique": name,
                 "n_plaques": len(levels),
-                "niveaux": "".join("FG1"[lv] for lv in levels),  # F = fin, G = grossier, 1 = un nœud
-                "t_maillage_s": r["t_mesh"],
-                "t_solveur_s": r["t_solve"],
-                "inconnues": r["ndof"],
-                "non_zeros": r["nnz"],
-                "pic_memoire_mo": r["peak_mb"],
-                "err_tmax_c": err,
-                "err_relative": err / (ref.max() - assembly.T_inf),
-                # verdicts "dépasse T_crit ?" différents de la référence
-                "decisions_fausses": int(np.sum((r["tmax"] > assembly.T_crit) != (ref > assembly.T_crit))),
+                "n_composants": len(assembly.components),
+                "niveaux": "".join(str(lv) for lv in levels),  # un chiffre par plaque, 0 = 1 mm
+                "t_maillage_s": cout["t_mesh"],
+                "t_solveur_s": cout["t_solve"],
+                "noeuds": len(sol.nodes),
+                "non_zeros": nnz,
+                "pic_memoire_mo": cout["peak_mb"],
+                "err_moy_K": err_K,
+                "err_relative": float(err),
+                "err_composants_K": float(np.abs(Mg - info.Mf).max()),  # pire composant
+                # verdicts « dépasse T_crit ? » différents de la référence
+                "decisions_fausses": int(np.sum((Mg > info.T_crit) != (info.Mf > info.T_crit))),
+                "recompense": float(env.combine(tps, err, seuil, rc)),
             })
         print(f"assemblage {seed} terminé")
     return rows
@@ -309,10 +252,11 @@ def write_csv(rows: list[dict], path: Path) -> None:
         w.writerows(rows)
 
 
-# Programme principal : 10 assemblages, résultats dans results/
+# Programme principal : 10 assemblages, résultats dans results/v3/
 if __name__ == "__main__":
-    rows = benchmark(seeds=range(10))
-    out = Path("results")
+    cfg = load_config()
+    rows = benchmark(range(10), cfg)
+    out = results_dir(cfg)
     write_csv(rows, out / "benchmark.csv")                   # détail
     write_csv(summarize(rows), out / "benchmark_resume.csv")  # moyennes par choix de maillage
     print(f"Résultats écrits dans {out / 'benchmark.csv'} et {out / 'benchmark_resume.csv'}")
