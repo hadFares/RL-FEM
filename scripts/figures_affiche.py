@@ -281,7 +281,7 @@ def figure_probleme(cfg, seed, path):
     vmax = float(fine.T.max() - asm.T_inf)
     xs = [p.x for p in asm.plates] + [p.x + p.width for p in asm.plates]
     ys = [p.y for p in asm.plates] + [p.y + p.height for p in asm.plates]
-    fig, axes = plt.subplots(1, 2, figsize=(L_GAUCHE, 2.15), layout="constrained")
+    fig, axes = plt.subplots(1, 2, figsize=(L_GAUCHE, 2.8), layout="constrained")
     titles = [f"Maillage fin : {fr(len(fine.nodes))} nœuds",
               f"1 nœud par plaque : {fr(len(coarse.nodes))} nœuds"]
     subs = ["la référence, coûteuse",

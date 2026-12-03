@@ -84,11 +84,6 @@
 \begin{minipage}[t]{0.452\linewidth}
 
 \bloc{1}{Problème}
-Pour vérifier qu'un assemblage électronique ne surchauffe pas, on calcule sa température par
-éléments finis : \textbf{plus le maillage est fin, plus le calcul est précis, mais cher.} Nos
-assemblages ont 10 à 12 plaques et 2 à 8 composants qui chauffent, chacun avec une température à
-ne pas dépasser, $T_\text{crit}$. Chaque plaque peut être maillée à 1, 2, 4 ou 8\,mm, ou réduite à
-un seul nœud.
 \begin{encart}
 \textbf{Comment choisir le maillage de chaque plaque pour que le calcul coûte beaucoup moins
 cher qu'avec 1\,mm partout, tout en répondant juste à la question : un composant dépasse-t-il sa
@@ -187,27 +182,23 @@ assemblages de test jamais vus. Maillage fin : $-538$\,\%. Planificateur : coût
 
 % ============================== Bandeau du bas ==============================
 \bloc{7}{Où chaque méthode raffine-t-elle le maillage ?}
-H1 met 2\,mm sur toute plaque qui porte un composant. GNN 2 et l'oracle gardent 2\,mm là où deux
-composants dépassent leur $T_\text{crit}$ de 3 à 6\,K (verdict fragile), et un seul nœud là où un
-composant la dépasse de 25\,K (verdict sûr) : \textbf{on raffine là où la décision est en jeu.}
-
 \begin{minipage}[t]{0.685\linewidth}
 \vspace{0pt}
 \includegraphics[width=\linewidth]{exemple_maillages.pdf}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.29\linewidth}
-\vspace{0pt}
-{\fontsize{15}{18}\selectfont\bfseries\textcolor{bleu}{8}\enspace\textcolor{marine}{Conclusions}}\par
-\vspace{0.3mm}{\color{bleu}\rule{\linewidth}{1pt}}\par\vspace{0.8mm}
-{\fontsize{10}{12}\selectfont
-\begin{enumerate}[leftmargin=4.5mm, itemsep=1.2mm]
-  \item \textbf{Apprendre bat les règles} : GNN 2 récupère 64\,\% du gain possible (H1 : 37\,\%),
-        avec 20 fois moins de calcul que le maillage fin et aucune surchauffe ratée.
-  \item \textbf{L'architecture compte} : avec le même PPO, une première GNN sans connexions
-        résiduelles n'apprenait pas. GNN 1 atteint 58\,\%, le MLP 49\,\%.
-  \item \textbf{Chercher coûte trop cher} : le planificateur trouve de bonnes combinaisons, mais
-        au prix d'environ 100 calculs. Une décision apprise est plus rentable.
-\end{enumerate}\par}
+\vspace{4mm}
+Un assemblage de test, vu par trois méthodes.
+
+\textbf{H1} met 2\,mm sur toute plaque qui porte un composant.
+
+\textbf{GNN 2} et l'\textbf{oracle} gardent 2\,mm là où deux composants dépassent leur
+$T_\text{crit}$ de 3 à 6\,K (verdict fragile), et un seul nœud là où un composant la dépasse de
+25\,K (verdict sûr).
+\begin{encart}
+\textbf{On raffine là où la décision « dépasse ou non » est en jeu, pas partout où il y a un
+composant.}
+\end{encart}
 \end{minipage}
 
 \vfill
