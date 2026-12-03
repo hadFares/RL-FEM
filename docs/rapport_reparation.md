@@ -93,7 +93,29 @@ meilleur niveau (`src/imitation_complete.py cibles --un-pas`). 92 175 résolutio
 
 ## 5. PPO : réglage fin depuis le professeur (T6) et de zéro avec le réseau réparé (T7)
 
-*(à compléter)*
+### T6, réglage fin depuis le professeur
+
+`src/train.py --architecture residuelle --K 3 --init results/v3/professeur_un_pas/model.pt
+--ecart-init 0.1 --sans-relance --lr 1e-4 --iterations 2000 --budget-minutes 70` (entropie 0,1365,
+G = 8 : réglages v3). Journal : `results/v3/ppo_ft/`. La température de départ vaut 0,108 : le
+modèle « douce » était plus étalé que 10 % d'écart, ses scores ont été multipliés par ~9.
+
+**Arrêt à 1 020 itérations au lieu de 2 000** : la machine a été mise en veille ~1 h 20 pendant
+l'entraînement, et le budget est compté en heure réelle.
+
+| itération | r déterministe (suivi, 50 assemblages d'entraînement) | entropie par plaque | P(niveau <= 1) avec / sans composant |
+|---|---|---|---|
+| 1 (le professeur) | −0,166 | 0,24 | 0,35 / 0,08 |
+| 200 | −0,151 | 0,52 | 0,42 / 0,15 |
+| 700 (meilleure mesure : `model_meilleur.pt`, évalué sur le test) | **−0,141** | 0,58 | 0,44 / 0,14 |
+| 1 000 | −0,150 | 0,64 | 0,43 / 0,15 |
+| 1 020 (fin, `model.pt`) | −0,137 | 0,61 | — |
+
+Meilleur uniforme sur le suivi : −0,264. PPO améliore le professeur surtout pendant les 200
+premières itérations, puis oscille ; le r moyen des tirages reste à ~−0,133. Le KL joint par
+itération vaut 0,08 à 0,10 (~0,01 par plaque) et la moitié des échantillons sont écrêtés : le ratio
+joint sur 10 à 12 plaques freine les mises à jour. L'entropie remonte de 0,24 à 0,64 nat sous le
+bonus de la v3.
 
 ## 6. Résultats sur le test (T8)
 
