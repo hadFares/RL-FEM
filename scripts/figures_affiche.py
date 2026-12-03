@@ -19,8 +19,8 @@ légende sont dans l'affiche (affiche/affiche.tex) :
   - exemple_maillages  : niveaux choisis par H1, GNN 2 et l'oracle sur un assemblage de test.
 Écrit aussi results/v3/affiche/tableau.csv (une ligne par méthode).
 
-Lancer avec : uv run python scripts/figures_affiche.py [--graine 6000xx] [--langue en]
-(--langue en : figures en anglais dans figures/v3/affiche/en/, pour affiche/poster_en.tex)
+Lancer avec : uv run python scripts/figures_affiche.py [--graine 6000xx] [--langue en] [--meilleur-gnn]
+(affiche anglaise : --langue en --meilleur-gnn, figures dans figures/v3/affiche/en/, pour affiche/poster_en.tex)
 """
 
 import sys
@@ -80,6 +80,8 @@ plt.rcParams.update({"font.size": FS, "axes.titlesize": FS, "xtick.labelsize": F
 
 # Langue des figures (option --langue) : textes traduits par t(), nombres formatés par num()
 LANGUE = "fr"
+# Option --meilleur-gnn : seule la meilleure GNN (GNN 2, nommée « GNN ») apparaît dans les figures
+MEILLEUR_GNN = False
 EN = {
     "apprise par RL": "learned by RL", "sans apprentissage": "no learning", "référence": "reference",
     "Oracle (borne sup.)": "Oracle (upper bound)", "MLP par plaque": "Per-plate MLP",
@@ -94,7 +96,9 @@ EN = {
 
 
 def t(s: str) -> str:
-    """Texte dans la langue des figures."""
+    """Texte dans la langue des figures (avec --meilleur-gnn, « GNN 2 » devient « GNN »)."""
+    if MEILLEUR_GNN and s == "GNN 2":
+        return "GNN"
     return EN.get(s, s) if LANGUE == "en" else s
 
 
@@ -259,7 +263,7 @@ def _cadre(ax, xs, ys):
 def figure_exemple(rows, cfg, seed, path):
     row = next(r for r in rows if r["graine"] == seed)
     asm = generate_assembly(seed, cfg["generateur"])
-    panels = [(t("Heuristique H1"), row["H1"]), ("GNN 2", row["gnn_ppo_ft"]),
+    panels = [(t("Heuristique H1"), row["H1"]), (t("GNN 2"), row["gnn_ppo_ft"]),
               (t("Oracle (solution fine)"), row["oracle"])]
     xs = [p.x for p in asm.plates] + [p.x + p.width for p in asm.plates]
     ys = [p.y for p in asm.plates] + [p.y + p.height for p in asm.plates]
@@ -391,9 +395,13 @@ def main():
     ap.add_argument("--graine", type=int, default=None, help="assemblage des figures d'exemple")
     ap.add_argument("--langue", choices=("fr", "en"), default="fr",
                     help="langue des figures (en : figures/v3/affiche/en/, pour affiche/poster_en.tex)")
+    ap.add_argument("--meilleur-gnn", action="store_true",
+                    help="ne garder que la meilleure GNN (GNN 2), nommée « GNN » (affiche anglaise)")
     args = ap.parse_args()
-    global LANGUE
-    LANGUE = args.langue
+    global LANGUE, MEILLEUR_GNN, METHODES
+    LANGUE, MEILLEUR_GNN = args.langue, args.meilleur_gnn
+    if MEILLEUR_GNN:
+        METHODES = [m for m in METHODES if m[0] != "gnn_ppo_residuelle"]
     cfg = load_config()
     data = json.loads((results_dir(cfg) / "planificateur.json").read_text(encoding="utf-8"))
     rows = data["assemblages"]
@@ -405,8 +413,8 @@ def main():
     figure_exemple(rows, cfg, seed, out / "exemple_maillages")
     pb = figure_probleme(cfg, seed, out / "probleme")
     figure_apprentissage(out / "apprentissage")
-    if LANGUE == "en":
-        print("figures anglaises :", out)
+    if LANGUE == "en" or MEILLEUR_GNN:
+        print("figures :", out)
         return
 
     cols = ["methode", "penalite", "part_marge", "tps", "fois_moins_cher", "resolutions", "err_K", "manques",

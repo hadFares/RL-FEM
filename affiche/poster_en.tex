@@ -1,6 +1,7 @@
 % A3 (portrait) poster of the RL-FEM project, English version of affiche/affiche.tex.
 % Compile with XeLaTeX (recommended), LuaLaTeX or pdfLaTeX. On Overleaf: Menu > Compiler.
-% Figures: figures/v3/affiche/en/, made by `scripts/figures_affiche.py --langue en` at the exact
+% Figures: figures/v3/affiche/en/, made by `scripts/figures_affiche.py --langue en --meilleur-gnn`
+% (only the best GNN, called "GNN") at the exact
 % column widths (left 125 mm, right 144 mm, full width 277 mm).
 % Numbers: results/v3/affiche/tableau.csv and docs/comparaison_finale.md.
 \documentclass[a3paper, 10pt]{article}
@@ -150,10 +151,8 @@ assembly as a \textbf{graph}: plates are the nodes, contacts the edges.
 \famille{vertdeau}Planner & Starts from ``all at 8\,mm'' and refines, step by step, the plate
   that looks most useful, estimating the error without the fine mesh. & 20\\
 \famille{bleu}MLP & Network trained with PPO, applied to each plate separately. & 1\\
-\famille{bleu}GNN 1 & Graph network: each plate takes its neighbours into account. Trained with
-  PPO. & 1\\
-\famille{bleu}GNN 2 & The same network, first trained to imitate a search that uses the fine
-  mesh, then PPO. & 1\\
+\famille{bleu}GNN & Graph network: each plate takes its neighbours into account. First trained
+  to imitate a search that uses the fine mesh, then PPO. & 1\\
 \famille{grisfonce}Oracle & Tries plate-by-plate changes knowing the true reward: unusable in
   practice, serves as the upper reference. & $\approx$\,1,900\\
 \hline
@@ -162,7 +161,7 @@ assembly as a \textbf{graph}: plates are the nodes, contacts the edges.
 outside the test set.}\par}
 
 \bloc{5}{Main result}
-\textbf{All three learned policies beat the best hand-written rule.} GNN 2 recovers 64\% of the
+\textbf{Both learned policies beat the best hand-written rule.} The GNN recovers 64\% of the
 possible gain and beats H1 on 86 of 100 assemblies.
 
 \includegraphics[width=\linewidth]{part_de_la_marge.pdf}
@@ -172,7 +171,7 @@ assemblies never seen in training. Fine mesh: $-538$\%. Planner: cost of its 20 
 \bloc{6}{Cost and safety}
 \includegraphics[width=\linewidth]{cout_securite.pdf}
 \legende{Cost: mean value of the reward's Cost term. In wall-clock time the gain is smaller
-(×5 for GNN 2).}
+(×5 for the GNN).}
 
 \end{minipage}
 
@@ -188,7 +187,7 @@ One test assembly, seen by three methods.
 
 \textbf{H1} puts 2\,mm on every plate that carries a component.
 
-\textbf{GNN 2} and the \textbf{oracle} keep 2\,mm where two components exceed their
+The \textbf{GNN} and the \textbf{oracle} keep 2\,mm where two components exceed their
 $T_\text{crit}$ by 3 to 6\,K (fragile verdict), and a single node where a component exceeds it by
 25\,K (safe verdict).
 \begin{encart}
@@ -201,8 +200,8 @@ component.}
 {\color{gris}\rule{\linewidth}{0.5pt}}\par\vspace{0.5mm}
 \begin{minipage}[c]{0.88\linewidth}
 {\fontsize{8.5}{10.2}\selectfont\color{encre2}
-\textbf{Limitations.} One training seed per network and 100 test assemblies: the gaps between
-GNN 1, GNN 2 and the MLP are close to the standard error. The oracle estimates the bound without
+\textbf{Limitations.} One training seed per network and 100 test assemblies: the GNN beats the
+MLP on 73 of 100 assemblies, but the mean gap is only 1.4 standard errors. The oracle estimates the bound without
 proving it. Cost is an indicator: wall-clock time also includes the mesher.\\
 \textbf{Data.} Test seeds 600000 to 600099, v3 configuration frozen after calibration. P1 finite
 elements (scikit-fem), Gmsh meshing, PyTorch. Details: \texttt{docs/comparaison\_finale.md} (in French).\par}
