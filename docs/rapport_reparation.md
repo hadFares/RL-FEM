@@ -10,8 +10,10 @@ professeur « un pas » (le meilleur changement de chaque plaque depuis « tout 
 par assemblage) puis réglé par PPO, la politique **prend 61 % de la marge sur le test** (oracle 100 %,
 meilleur uniforme 0 %, ancienne GNN −86 %) et **bat H1 et H2** (+0,04 en r, z ≈ 2,7, sur 85
 assemblages sur 100), sans aucune résolution et sans dépassement manqué. Le pré-entraînement seul
-donne 41 % (au niveau de H1 et H2) ; **PPO ajoute +0,030 ± 0,008** (z = 3,6). Le graphe n'apporte
-rien de mesurable au professeur seul. *(PPO de zéro avec le réseau réparé : section 5.)*
+donne 41 % (au niveau de H1 et H2) ; **PPO ajoute +0,030 ± 0,008** (z = 3,6). Surtout, **PPO de zéro
+avec le seul réseau réparé**, mêmes réglages que la v3, **prend 54 %** et bat aussi H1 et H2
+(+0,03, z ≈ 2,6) en 43 min : l'architecture était l'obstacle principal. Le graphe n'apporte rien de
+mesurable au professeur seul. Une seule graine par entraînement, 100 assemblages de test.
 
 ## 1. Pourquoi la GNN v3 n'apprenait pas
 
@@ -31,8 +33,9 @@ chiffres `results/v3/diagnostic_couches.json` (`scripts/diagnostic_couches.py`).
   seule différence entre plaques vient du terme A msg(Z) appliqué à un Z identique pour toutes, qui
   ne dépend que du contact total (corrélation 0,91 avec P(niveau 2)). PPO a appris la loi moyenne
   des niveaux, pas où raffiner.
-- **Le mérite est un second obstacle** : sous la loi de PPO, une seule plaque porte en moyenne 72 %
-  de la variance de r ; le rapport signal/bruit d'un tirage pour le choix d'une plaque est de ~0,1.
+- **Le mérite est un second obstacle, secondaire** : sous la loi de PPO, une seule plaque porte en
+  moyenne 72 % de la variance de r ; le rapport signal/bruit d'un tirage pour le choix d'une plaque
+  est de ~0,1. T7 montre qu'il ralentit l'apprentissage sans l'empêcher.
 - **Mais r est presque séparable par plaque** : depuis « tout à 2 mm », appliquer ensemble le
   meilleur changement de chaque plaque prend 88 % de la marge de l'oracle sur les 50 assemblages de
   calibration, pour ~46 résolutions par assemblage contre ~2 000 pour l'oracle.
@@ -125,17 +128,45 @@ itération vaut 0,08 à 0,10 (~0,01 par plaque) et la moitié des échantillons 
 joint sur 10 à 12 plaques freine les mises à jour. L'entropie remonte de 0,24 à 0,64 nat sous le
 bonus de la v3.
 
+### T7, PPO de zéro avec le réseau réparé
+
+`src/train.py --architecture residuelle --K 3 --sans-relance --iterations 3000 --budget-minutes 43`
+(journal `results/v3/ppo_residuelle/`). **Réglages PPO de la v3 inchangés** (lr 3e-4, entropie
+0,1365, G = 8, B = 16, écrêtage 0,2) : par rapport à l'échec du rapport v3, seule l'architecture
+change. Budget calculé pour finir à 19 h 35 (fin de soirée imposée).
+
+**Arrêt au budget après 1 587 itérations** (43 min).
+
+| itération | r déterministe (suivi) | entropie par plaque | P(niveau <= 1) avec / sans composant |
+|---|---|---|---|
+| 1 | −0,253 | 1,61 | 0,40 / 0,40 |
+| 100 | −0,225 | 1,14 | 0,48 / 0,20 |
+| 300 | −0,181 | 1,08 | 0,45 / 0,20 |
+| 600 | −0,151 | 1,01 | 0,43 / 0,19 |
+| 900 (meilleure mesure : `model_meilleur.pt`, évalué sur le test) | **−0,151** | 1,07 | 0,39 / 0,19 |
+| 1 500 | −0,154 | 1,02 | 0,41 / 0,18 |
+
+Meilleur uniforme sur le suivi −0,264, professeur −0,166, professeur + PPO −0,141 (meilleure mesure).
+Sur le test : **54 % de la marge** (section 6).
+
+Avec l'ancien réseau et les mêmes réglages, r déterministe restait à −0,362 (« tout à 4 mm ») pendant
+6 000 itérations et P(niveau <= 1) était le même avec et sans composant. **Avec le réseau résiduel,
+PPO apprend seul** : il dépasse le meilleur uniforme dès l'itération 100 et distingue les plaques à
+composant dès le début. L'architecture était donc bien l'obstacle principal ; le mérite partagé
+entre 10 à 12 plaques ralentit l'apprentissage sans l'empêcher.
+
 ## 6. Résultats sur le test (T8)
 
 100 assemblages de test (graines [600000, 600100)), jamais utilisés pour un choix ; oracle : départs
 uniformes 1, 2, 3 et l'action de chaque GNN évaluée (ND09), ~1 750 résolutions par assemblage.
-`src/evaluate.py` (`results/v3/eval_reparation_sans_t7.json`, figures `figures/v3/reparation/`) ;
-tableaux : `scripts/tableaux_reparation.py`.
+`src/evaluate.py` (`results/v3/eval_reparation.json`, figures `figures/v3/reparation/`, dont
+`part_de_la_marge.png`) ; tableaux : `scripts/tableaux_reparation.py`.
 
 | méthode | r | part de la marge | Tps | Err [K] | Seuil | dépassements manqués | verdict juste | niveaux 0/1/2/3/4 |
 |---|---|---|---|---|---|---|---|---|
-| oracle | −0,099 | 100 % | 0,048 | 0,119 | 0,001 | 0 % | 100 % | 4 / 18 / 29 / 29 / 20 % |
+| oracle | −0,099 | 100 % | 0,048 | 0,117 | 0,001 | 0 % | 100 % | 4 / 18 / 29 / 30 / 20 % |
 | **GNN professeur + PPO (réglage fin)** | **−0,156** | **61 %** | 0,049 | 0,112 | 0,003 | 0 % | 100 % | 4 / 19 / 35 / 30 / 12 % |
+| **GNN réparée, PPO de zéro** | **−0,166** | **54 %** | 0,040 | 0,140 | 0,003 | 1 % | 100 % | 3 / 15 / 36 / 40 / 6 % |
 | **GNN professeur** | −0,186 | 41 % | 0,049 | 0,169 | 0,003 | 1 % | 99 % | 6 / 9 / 35 / 31 / 18 % |
 | GNN professeur, sans graphe | −0,190 | 38 % | 0,037 | 0,159 | 0,004 | 0 % | 100 % | 4 / 9 / 48 / 27 / 11 % |
 | H1 | −0,193 | 36 % | 0,063 | 0,109 | 0,003 | 1 % | 100 % | 0 / 39 / 36 / 24 / 0 % |
@@ -154,6 +185,11 @@ méthode fait mieux / moins bien) :
 | GNN professeur + PPO − H1 | +0,037 ± 0,015 | 2,6 | 85 / 15 |
 | GNN professeur + PPO − H2 | +0,039 ± 0,015 | 2,7 | 85 / 15 |
 | **GNN professeur + PPO − GNN professeur** | **+0,030 ± 0,008** | **3,6** | 64 / 28 |
+| GNN PPO de zéro − meilleur uniforme | +0,080 ± 0,011 | 7,4 | 92 / 8 |
+| GNN PPO de zéro − H1 | +0,027 ± 0,011 | 2,5 | 76 / 24 |
+| GNN PPO de zéro − H2 | +0,028 ± 0,011 | 2,7 | 73 / 27 |
+| GNN professeur + PPO − GNN PPO de zéro | +0,011 ± 0,011 | 0,9 | 58 / 39 |
+| GNN PPO de zéro − GNN professeur | +0,020 ± 0,012 | 1,6 | 60 / 39 |
 | GNN professeur − meilleur uniforme | +0,060 ± 0,015 | 4,0 | 83 / 17 |
 | GNN professeur − H1 | +0,007 ± 0,015 | 0,5 | 64 / 36 |
 | GNN professeur − H2 | +0,009 ± 0,015 | 0,6 | 58 / 42 |
@@ -162,17 +198,21 @@ méthode fait mieux / moins bien) :
 
 **Par n** (part de la marge) :
 
-| n | assemblages | professeur + PPO | professeur | sans graphe | H1 | H2 |
-|---|---|---|---|---|---|---|
-| 10 | 35 | 52 % | 31 % | 27 % | 33 % | 37 % |
-| 11 | 34 | 65 % | 44 % | 36 % | 31 % | 25 % |
-| 12 | 31 | 67 % | 47 % | 55 % | 46 % | 46 % |
+| n | assemblages | professeur + PPO | PPO de zéro | professeur | sans graphe | H1 | H2 |
+|---|---|---|---|---|---|---|---|
+| 10 | 35 | 52 % | 52 % | 31 % | 27 % | 33 % | 37 % |
+| 11 | 34 | 65 % | 52 % | 44 % | 36 % | 31 % | 25 % |
+| 12 | 31 | 67 % | 60 % | 47 % | 55 % | 46 % | 46 % |
 
 Lecture :
 - **La GNN réglée par PPO prend 61 % de la marge** et bat nettement H1 et H2 (+0,04, z ≈ 2,7,
   85 assemblages sur 100), sans résolution, sans dépassement manqué et avec un verdict juste
   partout. Elle n'égale l'action de l'oracle sur aucun assemblage, mais en reproduit 57 % des
   niveaux de plaque.
+- **PPO de zéro, avec le seul réseau réparé, prend 54 %** et bat aussi H1 et H2 (+0,03, z ≈ 2,6), en
+  1 587 itérations (43 min) ; il est à peine en dessous du professeur + PPO (−0,011 ± 0,011, non
+  significatif). C'est la preuve la plus directe que l'architecture était l'obstacle : mêmes
+  réglages PPO que la v3, qui faisait −86 %.
 - **PPO apporte une vraie part du gain** : +0,030 ± 0,008 sur le professeur seul (41 % → 61 %), alors
   que la politique de départ était la même ; PPO garde la même résolution (Tps 0,049) mais réduit
   l'erreur (Err 0,169 → 0,112 K) en mettant plus de 2 mm et moins de « un nœud » (niveaux 1 et 4).
@@ -195,5 +235,23 @@ Lecture :
 - T6 : coefficient d'entropie de la v3 (0,1365) au lieu de 0,01. Avec 0,01, l'exploration retombait
   de 0,45 à 0,38 nat par plaque en 3 itérations ; `model_meilleur.pt` (meilleur r déterministe du
   suivi, mesuré dès l'itération 1) protège la politique de départ.
-- Seconde machine indisponible : T7 tourne sur la même machine, après la première évaluation,
-  ramené à 3 000 itérations.
+- Seconde machine indisponible : T7 tourne sur la même machine, après la première évaluation. Pour
+  tout finir à 20 h, son budget est calculé pour s'arrêter à 19 h 35 : 43 min, 1 587 itérations
+  (3 000 prévues).
+- T6 : 1 020 itérations au lieu de 2 000 (mise en veille de la machine, budget en heure réelle).
+- T8 : lancé deux fois (sans puis avec la GNN de T7) ; l'action de chaque GNN est un départ de
+  l'oracle, donc l'oracle du second passage est très légèrement meilleur (Err 0,117 K contre 0,119 K,
+  même r à 1e-3 près) ; les parts de la marge des autres méthodes sont inchangées.
+  `results/v3/eval_reparation_sans_t7.json` garde le premier passage.
+
+## 8. Fichiers et commandes
+
+| étape | commande | sorties |
+|---|---|---|
+| T1 | `uv run python src/imitation_complete.py cibles --un-pas --n 2000 --dossier results/v3/professeur_un_pas` | `results/v3/professeur_un_pas/cibles.json` |
+| T3 | `uv run python scripts/imitation_h1.py` | `results/v3/h1/` |
+| T5 | `uv run python src/imitation_complete.py apprentissage --dossier results/v3/professeur_un_pas --architecture residuelle --K 3 --pertes dure,douce:0.003,regret --tailles 250,500,1000` | `results/v3/professeur_un_pas/` |
+| T6 | `uv run python src/train.py --architecture residuelle --K 3 --init results/v3/professeur_un_pas/model.pt --ecart-init 0.1 --sans-relance --lr 1e-4 --iterations 2000 --budget-minutes 70 --dossier results/v3/ppo_ft` | `results/v3/ppo_ft/` |
+| T7 | `uv run python src/train.py --architecture residuelle --K 3 --sans-relance --iterations 3000 --budget-minutes 43 --dossier results/v3/ppo_residuelle` | `results/v3/ppo_residuelle/` |
+| T8 | `uv run python src/evaluate.py --departs 1,2,3 --aleatoire 16 --gnn professeur=... --gnn professeur_sans_graphe=... --gnn ppo_ft=results/v3/ppo_ft/model_meilleur.pt --gnn imitation_h1=results/v3/h1/model.pt --gnn ppo_residuelle=results/v3/ppo_residuelle/model_meilleur.pt --sortie results/v3/eval_reparation.json --figures figures/v3/reparation` | `results/v3/eval_reparation.json`, `figures/v3/reparation/` |
+| T9 | `uv run python scripts/diagnostic_couches.py` ; `uv run python scripts/figure_marge.py` ; `uv run python scripts/tableaux_reparation.py` | figures et tableaux du rapport |
