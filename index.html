@@ -73,7 +73,33 @@
   <h1>Quel maillage pour chaque pièce ?</h1>
   <p class="sub">IFT 6162 · Automne 2026 · Farès Haddar, Sofiane Moumni, Karamba Touré</p>
 
-  <!-- 0. FIGURE INTERACTIVE D'OUVERTURE ----------------------------------- -->
+  <!-- 1. PROBLÈME ------------------------------------------------------- -->
+  <h2 id="probleme">Le problème</h2>
+  <p class="lead">Avant de simuler un assemblage thermique, un ingénieur choisit pour chaque pièce un niveau
+  de détail du maillage. Un maillage fin partout donne la bonne température mais coûte cher ; un maillage
+  grossier coûte peu mais peut rater un point chaud. On cherche une politique qui fait ce choix
+  automatiquement, pièce par pièce, avec le solveur éléments finis comme juge.</p>
+  <p>Dans la version finale du problème (v3), chaque assemblage tient dans un carré de 100 × 100 mm et
+  contient :</p>
+  <ul>
+    <li><b>10 à 12 plaques</b>, chacune d'un matériau (plastiques, FR-4, acier, laiton, aluminium, cuivre…)
+        et d'une épaisseur ;</li>
+    <li><b>plusieurs sources de chaleur</b> : 2 à 8 composants électroniques de 2 à 10 mm, de 0,05 à 3 W,
+        posés sur des plaques non isolantes. Chaque composant a sa propre <b>température critique</b>
+        T<sub>crit</sub>, entre 15 et 40 K au-dessus de l'air ;</li>
+    <li>un <b>écoulement d'air</b> de direction aléatoire : l'échange de chaleur faiblit le long de
+        l'écoulement, h(s) = h<sub>0</sub> (1 + s/s<sub>0</sub>)<sup>−1/2</sup>, donc les plaques en aval
+        refroidissent moins bien.</li>
+  </ul>
+  <div class="fig">
+    <p class="panel-title">Un assemblage de test : plaques, composants et écoulement (à gauche), échauffement calculé
+    avec le maillage le plus fin (à droite). Un composant encadré en rouge dépasse sa température critique.</p>
+    <img src="img/probleme.png" alt="Assemblage de 10 plaques avec 8 composants et le champ de température fin">
+  </div>
+  <p>La première version (v2 : une plaque entière comme seule source de chaleur, 3 niveaux) était trop
+  simple : un maillage grossier partout était déjà presque optimal.</p>
+
+  <!-- 1b. FIGURE INTERACTIVE ------------------------------------------------ -->
   <div class="fig" id="hero">
     <p class="panel-title">Un assemblage de test (10 plaques, 8 composants). Choisissez une méthode : à gauche, le
     niveau de maillage qu'elle donne à chaque plaque ; à droite, l'échauffement calculé avec ce maillage.
@@ -117,32 +143,6 @@
       <table id="heroTab" style="margin-top:8px"></table>
     </details>
   </div>
-
-  <!-- 1. PROBLÈME ------------------------------------------------------- -->
-  <h2 id="probleme">Le problème</h2>
-  <p class="lead">Avant de simuler un assemblage thermique, un ingénieur choisit pour chaque pièce un niveau
-  de détail du maillage. Un maillage fin partout donne la bonne température mais coûte cher ; un maillage
-  grossier coûte peu mais peut rater un point chaud. On cherche une politique qui fait ce choix
-  automatiquement, pièce par pièce, avec le solveur éléments finis comme juge.</p>
-  <p>Dans la version finale du problème (v3), chaque assemblage tient dans un carré de 100 × 100 mm et
-  contient :</p>
-  <ul>
-    <li><b>10 à 12 plaques</b>, chacune d'un matériau (plastiques, FR-4, acier, laiton, aluminium, cuivre…)
-        et d'une épaisseur ;</li>
-    <li><b>plusieurs sources de chaleur</b> : 2 à 8 composants électroniques de 2 à 10 mm, de 0,05 à 3 W,
-        posés sur des plaques non isolantes. Chaque composant a sa propre <b>température critique</b>
-        T<sub>crit</sub>, entre 15 et 40 K au-dessus de l'air ;</li>
-    <li>un <b>écoulement d'air</b> de direction aléatoire : l'échange de chaleur faiblit le long de
-        l'écoulement, h(s) = h<sub>0</sub> (1 + s/s<sub>0</sub>)<sup>−1/2</sup>, donc les plaques en aval
-        refroidissent moins bien.</li>
-  </ul>
-  <div class="fig">
-    <p class="panel-title">Un assemblage de test : plaques, composants et écoulement (à gauche), échauffement calculé
-    avec le maillage le plus fin (à droite). Un composant encadré en rouge dépasse sa température critique.</p>
-    <img src="img/probleme.png" alt="Assemblage de 10 plaques avec 8 composants et le champ de température fin">
-  </div>
-  <p>La première version (v2 : une plaque entière comme seule source de chaleur, 3 niveaux) était trop
-  simple : un maillage grossier partout était déjà presque optimal.</p>
 
   <!-- 2. FORMULATION ----------------------------------------------------- -->
   <h2 id="formulation">Formulation</h2>
