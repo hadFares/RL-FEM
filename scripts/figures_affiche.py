@@ -19,7 +19,8 @@ légende sont dans l'affiche (affiche/affiche.tex) :
   - exemple_maillages  : niveaux choisis par H1, GNN 2 et l'oracle sur un assemblage de test.
 Écrit aussi results/v3/affiche/tableau.csv (une ligne par méthode).
 
-Lancer avec : uv run python scripts/figures_affiche.py [--graine 6000xx]
+Lancer avec : uv run python scripts/figures_affiche.py [--graine 6000xx] [--langue en]
+(--langue en : figures en anglais dans figures/v3/affiche/en/, pour affiche/poster_en.tex)
 """
 
 import sys
@@ -77,10 +78,37 @@ plt.rcParams.update({"font.size": FS, "axes.titlesize": FS, "xtick.labelsize": F
                      "ytick.labelsize": FS, "legend.fontsize": FS - 0.5, "pdf.fonttype": 42})
 
 
-def fr(x, nd=0) -> str:
-    """Nombre au format français (virgule décimale, espace pour les milliers)."""
-    s = f"{x:,.{nd}f}".replace(",", " ").replace(".", ",")
+# Langue des figures (option --langue) : textes traduits par t(), nombres formatés par num()
+LANGUE = "fr"
+EN = {
+    "apprise par RL": "learned by RL", "sans apprentissage": "no learning", "référence": "reference",
+    "Oracle (borne sup.)": "Oracle (upper bound)", "MLP par plaque": "Per-plate MLP",
+    "Heuristique H1": "Heuristic H1", "Tout à 2 mm": "All at 2 mm",
+    "Planificateur (20 résol.)": "Planner (20 solves)", "Maillage fin (1 mm)": "Fine mesh (1 mm)",
+    "1 nœud": "1 node", "composant chauffant": "heating component",
+    "Oracle (solution fine)": "Oracle (fine solution)",
+    "surchauffe\nratée": "missed\noverheating", "échauffement T − T∞ (K)": "temperature rise T − T∞ (K)",
+    "tout à 2 mm": "all at 2 mm", "GNN initiale": "Initial GNN",
+    "itérations de PPO": "PPO iterations", "récompense r": "reward r",
+}
+
+
+def t(s: str) -> str:
+    """Texte dans la langue des figures."""
+    return EN.get(s, s) if LANGUE == "en" else s
+
+
+def num(x, nd=0) -> str:
+    """Nombre au format de la langue : 1 337,5 (français) ou 1,337.5 (anglais) ; signe moins typographique."""
+    s = f"{x:,.{nd}f}"
+    if LANGUE == "fr":
+        s = s.replace(",", " ").replace(".", ",")
     return s.replace("-", "−")
+
+
+def pct(x) -> str:
+    """Pourcentage : « 64 % » (français) ou « 64% » (anglais)."""
+    return f"{num(x)} %" if LANGUE == "fr" else f"{num(x)}%"
 
 
 def style(ax, grid_axis="x"):
@@ -102,7 +130,7 @@ def save(fig, path: Path):
 
 
 def legende_familles(fig):
-    handles = [Patch(facecolor=c, label=lab) for c, lab in FAMILLES]
+    handles = [Patch(facecolor=c, label=t(lab)) for c, lab in FAMILLES]
     fig.legend(handles=handles, loc="outside lower left", ncol=3, frameon=False,
                labelcolor=INK, handlelength=1.1, columnspacing=1.2)
 
@@ -152,16 +180,16 @@ def figure_marge(ms, path):
         v = 100 * m["part_marge"]
         ax.barh(yi, v, height=0.64, color=m["couleur"], edgecolor="white", linewidth=1.5)
         if v >= 0:
-            ax.text(v + 3, yi, f"{fr(v)} %", va="center", ha="left", color=INK,
+            ax.text(v + 3, yi, pct(v), va="center", ha="left", color=INK,
                     fontweight="bold" if m["couleur"] == RL else "normal")
         else:  # barre négative : valeur dans la barre, pour ne pas toucher le nom de la méthode
-            ax.text(v + 5, yi, f"{fr(v)} %", va="center", ha="left", color="white")
+            ax.text(v + 5, yi, pct(v), va="center", ha="left", color="white")
     ax.axvline(0, color=INK2, lw=0.8)
     ax.axvline(100, color=INK2, lw=0.8, ls=(0, (4, 3)))
-    ax.set_yticks(y, [m["methode"] for m in rows], color=INK)
+    ax.set_yticks(y, [t(m["methode"]) for m in rows], color=INK)
     ax.set_xlim(-160, 125)
     ticks = [-150, -100, -50, 0, 50, 100]
-    ax.set_xticks(ticks, [f"{fr(t)} %" for t in ticks])
+    ax.set_xticks(ticks, [pct(v) for v in ticks])
     legende_familles(fig)
     save(fig, path)
 
@@ -170,8 +198,12 @@ def figure_cout_securite(ms, n_above, path):
     """Deux panneaux sur les mêmes lignes : × moins cher que le maillage fin, surchauffes ratées."""
     y = np.arange(len(ms))[::-1]
     fig, axes = plt.subplots(1, 2, figsize=(L_DROITE, 2.1), sharey=True, layout="constrained")
-    panels = [("fois_moins_cher", "× moins cher\nque le maillage fin", lambda v: f"×{fr(v)}"),
-              ("manques", f"Surchauffes ratées\n(sur {n_above} réelles)", lambda v: f"{v:d}")]
+    if LANGUE == "en":
+        titres = ["× cheaper\nthan the fine mesh", f"Missed overheatings\n(out of {n_above} actual)"]
+    else:
+        titres = ["× moins cher\nque le maillage fin", f"Surchauffes ratées\n(sur {n_above} réelles)"]
+    panels = [("fois_moins_cher", titres[0], lambda v: f"×{num(v)}"),
+              ("manques", titres[1], lambda v: f"{v:d}")]
     for ax, (key, title, fmt) in zip(axes, panels):
         style(ax)
         for yi, m in zip(y, ms):
@@ -183,7 +215,7 @@ def figure_cout_securite(ms, n_above, path):
         if key == "manques":
             ax.xaxis.set_major_locator(matplotlib.ticker.MultipleLocator(1))
         ax.set_title(title, loc="left", color=INK)
-    axes[0].set_yticks(y, [m["methode"] for m in ms], color=INK)
+    axes[0].set_yticks(y, [t(m["methode"]) for m in ms], color=INK)
     legende_familles(fig)
     save(fig, path)
 
@@ -227,8 +259,8 @@ def _cadre(ax, xs, ys):
 def figure_exemple(rows, cfg, seed, path):
     row = next(r for r in rows if r["graine"] == seed)
     asm = generate_assembly(seed, cfg["generateur"])
-    panels = [("Heuristique H1", row["H1"]), ("GNN 2", row["gnn_ppo_ft"]),
-              ("Oracle (solution fine)", row["oracle"])]
+    panels = [(t("Heuristique H1"), row["H1"]), ("GNN 2", row["gnn_ppo_ft"]),
+              (t("Oracle (solution fine)"), row["oracle"])]
     xs = [p.x for p in asm.plates] + [p.x + p.width for p in asm.plates]
     ys = [p.y for p in asm.plates] + [p.y + p.height for p in asm.plates]
     fig, axes = plt.subplots(1, 3, figsize=(0.685 * L_PLEINE, 2.55), layout="constrained")
@@ -238,16 +270,16 @@ def figure_exemple(rows, cfg, seed, path):
             ax.add_patch(Rectangle((p.x, p.y), p.width, p.height, facecolor=NIVEAUX[lv], lw=1.0,
                                    edgecolor=REF if lv == 4 else "white", hatch="//" if lv == 4 else None))
             x, y, ha, va = _position_etiquette(p, [c for c in asm.components if c.plate == i])
-            ax.text(x, y, NOMS_NIVEAUX[lv], ha=ha, va=va, fontsize=FS - 2.5, color="white" if lv <= 2 else INK,
+            ax.text(x, y, t(NOMS_NIVEAUX[lv]), ha=ha, va=va, fontsize=FS - 2.5, color="white" if lv <= 2 else INK,
                     fontweight="bold", zorder=4,
                     bbox=dict(boxstyle="round,pad=0.1", facecolor=NIVEAUX[lv], edgecolor="none", alpha=0.9))
         for c in asm.components:
             ax.add_patch(Rectangle((c.x, c.y), c.width, c.height, facecolor=COMPOSANT, edgecolor=INK, lw=0.8, zorder=3))
         _cadre(ax, xs, ys)
-        ax.set_title(f"{title}\nr = {fr(e['r'], 3)}", fontsize=FS, color=INK, loc="left")
-    handles = [Patch(facecolor=c, edgecolor=REF if k == 4 else c, hatch="//" if k == 4 else None, label=nm)
+        ax.set_title(f"{title}\nr = {num(e['r'], 3)}", fontsize=FS, color=INK, loc="left")
+    handles = [Patch(facecolor=c, edgecolor=REF if k == 4 else c, hatch="//" if k == 4 else None, label=t(nm))
                for k, (c, nm) in enumerate(zip(NIVEAUX, NOMS_NIVEAUX))]
-    handles.append(Patch(facecolor=COMPOSANT, edgecolor=INK, label="composant chauffant"))
+    handles.append(Patch(facecolor=COMPOSANT, edgecolor=INK, label=t("composant chauffant")))
     fig.legend(handles=handles, loc="outside lower center", ncol=6, frameon=False, labelcolor=INK,
                fontsize=FS - 1.5, handlelength=1.4, columnspacing=1.0)
     save(fig, path)
@@ -282,10 +314,13 @@ def figure_probleme(cfg, seed, path):
     xs = [p.x for p in asm.plates] + [p.x + p.width for p in asm.plates]
     ys = [p.y for p in asm.plates] + [p.y + p.height for p in asm.plates]
     fig, axes = plt.subplots(1, 2, figsize=(L_GAUCHE, 2.8), layout="constrained")
-    titles = [f"Maillage fin : {fr(len(fine.nodes))} nœuds",
-              f"1 nœud par plaque : {fr(len(coarse.nodes))} nœuds"]
-    subs = ["la référence, coûteuse",
-            f"×{fr(1 / tps)} moins cher, erreur {fr(err_K)} K"]
+    if LANGUE == "en":
+        titles = [f"Fine mesh: {num(len(fine.nodes))} nodes", f"1 node per plate: {num(len(coarse.nodes))} nodes"]
+        subs = ["the reference, expensive", f"×{num(1 / tps)} cheaper, error {num(err_K)} K"]
+    else:
+        titles = [f"Maillage fin : {num(len(fine.nodes))} nœuds",
+                  f"1 nœud par plaque : {num(len(coarse.nodes))} nœuds"]
+        subs = ["la référence, coûteuse", f"×{num(1 / tps)} moins cher, erreur {num(err_K)} K"]
     for k, (ax, sol) in enumerate(zip(axes, (fine, coarse))):
         tpc = ax.tripcolor(sol.nodes[:, 0], sol.nodes[:, 1], sol.triangles, sol.T - asm.T_inf,
                            shading="gouraud", cmap=CHALEUR, vmin=0, vmax=vmax, rasterized=True)
@@ -295,13 +330,13 @@ def figure_probleme(cfg, seed, path):
             ax.add_patch(Rectangle((c.x, c.y), c.width, c.height, fill=False, lw=1.4 if above_f[j] else 0.8,
                                    edgecolor=INK if above_f[j] else INK2, ls="-" if above_f[j] else (0, (2, 1.5))))
             if k == 1 and missed[j]:
-                ax.annotate("surchauffe\nratée", (c.x + c.width / 2, c.y + c.height), xytext=(0, 14),
+                ax.annotate(t("surchauffe\nratée"), (c.x + c.width / 2, c.y + c.height), xytext=(0, 14),
                             textcoords="offset points", ha="center", fontsize=FS - 1, color=INK,
                             arrowprops=dict(arrowstyle="-|>", color=INK, lw=0.9))
         _cadre(ax, xs, ys)
         ax.set_title(f"{titles[k]}\n{subs[k]}", fontsize=FS - 1, color=INK, loc="left")
     cb = fig.colorbar(tpc, ax=axes, location="right", fraction=0.04, aspect=18, shrink=0.85)
-    cb.set_label("échauffement T − T∞ (K)", color=INK2, fontsize=FS - 1.5)
+    cb.set_label(t("échauffement T − T∞ (K)"), color=INK2, fontsize=FS - 1.5)
     cb.ax.tick_params(labelsize=FS - 1.5, colors=INK2, length=0)
     cb.outline.set_visible(False)
     save(fig, path)
@@ -332,19 +367,19 @@ def figure_apprentissage(path):
     fig, ax = plt.subplots(figsize=(0.45 * L_GAUCHE, 1.55), layout="constrained")
     style(ax, grid_axis="y")
     ax.axhline(uni, color=REF, lw=0.9, ls=(0, (4, 3)))
-    ax.text(xmax, uni + 0.012, "tout à 2 mm", color=INK2, fontsize=FS - 2, ha="right", va="bottom")
+    ax.text(xmax, uni + 0.012, t("tout à 2 mm"), color=INK2, fontsize=FS - 2, ha="right", va="bottom")
     keep0 = it0 <= xmax
     ax.plot(it0[keep0], r0[keep0], color=REF_FONCE, lw=1.3, marker="o", ms=2)
     ax.plot(it1, r1, color=RL, lw=1.5, marker="o", ms=2)
-    ax.text(xmax, r0[keep0][-1] - 0.04, "GNN initiale", color=INK, fontsize=FS - 1.5, ha="right", va="top")
+    ax.text(xmax, r0[keep0][-1] - 0.04, t("GNN initiale"), color=INK, fontsize=FS - 1.5, ha="right", va="top")
     ax.text(xmax, r1[-1] + 0.03, "GNN 1", color=INK, fontsize=FS - 1.5, ha="right", va="bottom", fontweight="bold")
     ax.set_xlim(0, xmax)
     ax.set_ylim(-0.75, -0.05)
-    ax.set_yticks([-0.7, -0.4, -0.1], [fr(t, 1) for t in (-0.7, -0.4, -0.1)])
-    ax.set_xticks([0, 500, 1000, 1500], ["0", "500", "1 000", "1 500"])
+    ax.set_yticks([-0.7, -0.4, -0.1], [num(t, 1) for t in (-0.7, -0.4, -0.1)])
+    ax.set_xticks([0, 500, 1000, 1500], [num(v) for v in (0, 500, 1000, 1500)])
     ax.tick_params(labelsize=FS - 2)
-    ax.set_xlabel("itérations de PPO", color=INK2, fontsize=FS - 2, labelpad=1)
-    ax.set_ylabel("récompense r", color=INK2, fontsize=FS - 2, labelpad=1)
+    ax.set_xlabel(t("itérations de PPO"), color=INK2, fontsize=FS - 2, labelpad=1)
+    ax.set_ylabel(t("récompense r"), color=INK2, fontsize=FS - 2, labelpad=1)
     save(fig, path)
 
 
@@ -354,18 +389,25 @@ def figure_apprentissage(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--graine", type=int, default=None, help="assemblage des figures d'exemple")
+    ap.add_argument("--langue", choices=("fr", "en"), default="fr",
+                    help="langue des figures (en : figures/v3/affiche/en/, pour affiche/poster_en.tex)")
     args = ap.parse_args()
+    global LANGUE
+    LANGUE = args.langue
     cfg = load_config()
     data = json.loads((results_dir(cfg) / "planificateur.json").read_text(encoding="utf-8"))
     rows = data["assemblages"]
     ms = mesures(rows, cfg["recompense"])
-    out = figures_dir(cfg) / "affiche"
+    out = figures_dir(cfg) / "affiche" / ("en" if LANGUE == "en" else "")
     seed = args.graine or choisir_graine(rows)
     figure_marge(ms, out / "part_de_la_marge")
     figure_cout_securite(ms, data["resume"]["composants_au_dessus_de_T_crit"], out / "cout_securite")
     figure_exemple(rows, cfg, seed, out / "exemple_maillages")
     pb = figure_probleme(cfg, seed, out / "probleme")
     figure_apprentissage(out / "apprentissage")
+    if LANGUE == "en":
+        print("figures anglaises :", out)
+        return
 
     cols = ["methode", "penalite", "part_marge", "tps", "fois_moins_cher", "resolutions", "err_K", "manques",
             "fausses_alertes", "verdict_juste", "secondes_mediane", "mieux_que_H1", "mieux_que_2mm"]

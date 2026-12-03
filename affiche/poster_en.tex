@@ -1,0 +1,215 @@
+% A3 (portrait) poster of the RL-FEM project, English version of affiche/affiche.tex.
+% Compile with XeLaTeX (recommended), LuaLaTeX or pdfLaTeX. On Overleaf: Menu > Compiler.
+% Figures: figures/v3/affiche/en/, made by `scripts/figures_affiche.py --langue en` at the exact
+% column widths (left 125 mm, right 144 mm, full width 277 mm).
+% Numbers: results/v3/affiche/tableau.csv and docs/comparaison_finale.md.
+\documentclass[a3paper, 10pt]{article}
+
+\usepackage[a3paper, portrait, margin=10mm]{geometry}
+\usepackage{iftex}
+\ifPDFTeX  % pdfLaTeX (Overleaf's default compiler): equivalent Heros font
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp}
+  \usepackage{tgheros}
+  \renewcommand{\familydefault}{\sfdefault}
+\else      % XeLaTeX or LuaLaTeX
+  \usepackage{fontspec}
+  \setmainfont{TeX Gyre Heros}
+\fi
+\usepackage[english]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, calc}
+\usepackage{qrcode}
+\usepackage{enumitem}
+\usepackage{array, tabularx}
+\usepackage{microtype}
+
+\graphicspath{{../figures/v3/affiche/en/}}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{1mm}
+
+% Colours: same method families as in the figures
+\definecolor{marine}{HTML}{0E3D7E}
+\definecolor{bleu}{HTML}{257DE0}
+\definecolor{vertdeau}{HTML}{00B894}
+\definecolor{gris}{HTML}{9C9C9C}
+\definecolor{grisfonce}{HTML}{4D4D4D}
+\definecolor{encre}{HTML}{191919}
+\definecolor{encre2}{HTML}{666666}
+\definecolor{fondbleu}{HTML}{EEF5FD}
+
+\setlist{nosep, leftmargin=4mm, itemsep=0.5mm}
+
+% Block title: number, title, rule
+\newcommand{\bloc}[2]{%
+  \par\vspace{2mm}%
+  {\fontsize{15}{18}\selectfont\bfseries\textcolor{bleu}{#1}\enspace\textcolor{marine}{#2}}\par
+  \vspace{0.3mm}{\color{bleu}\rule{\linewidth}{1pt}}\par\vspace{0.5mm}}
+% Highlight box (question, key idea)
+\newtcolorbox{encart}{enhanced, colback=fondbleu, colframe=fondbleu, boxrule=0pt, arc=1.2mm,
+  left=2mm, right=2mm, top=1.2mm, bottom=1.2mm, before skip=1mm, after skip=1mm,
+  borderline west={1mm}{0pt}{bleu}}
+% Figure caption
+\newcommand{\legende}[1]{\par\vspace{-0.8mm}{\fontsize{8.5}{10}\selectfont\color{encre2}#1}\par}
+% Family swatch (same colour as in the figures)
+\newcommand{\famille}[1]{\textcolor{#1}{\rule[0.1ex]{1.6ex}{1.6ex}}\,}
+
+\begin{document}
+\color{encre}
+\fontsize{10.5}{12.6}\selectfont
+
+% ============================== Banner ==============================
+\begin{tcolorbox}[enhanced, colback=marine, colframe=marine, arc=0mm, boxrule=0pt,
+  left=6mm, right=6mm, top=4mm, bottom=4mm]
+  \color{white}
+  {\fontsize{29}{33}\selectfont\bfseries Choosing the mesh of a thermal model\\
+   with reinforcement learning\par}
+  \vspace{3mm}
+  % To check: course title and university
+  {\fontsize{11}{13}\selectfont Fares Haddar \enspace·\enspace Karamba Touré \enspace·\enspace Sofiane Moumni
+   \hfill Reinforcement Learning — Université de Montréal — December 2026\par}
+\end{tcolorbox}
+
+% ============================== Two columns ==============================
+\begin{minipage}[t]{0.452\linewidth}
+
+\bloc{1}{Problem}
+\begin{encart}
+\textbf{How can we choose the mesh of each plate so that the computation costs much less than
+with 1\,mm everywhere, while still answering correctly: does any component exceed its
+$T_\text{crit}$?}
+\end{encart}
+Too coarse, the computation is wrong; too fine, it is expensive. And we cannot try all
+$5^{12} \approx$ 244 million combinations.
+
+\includegraphics[width=\linewidth]{probleme.pdf}
+\legende{Solid frames: components above their $T_\text{crit}$; dashed: below.}
+
+\bloc{2}{Reward}
+Each mesh choice $a$ (one level per plate) is solved once and scored:
+\[
+  r(a) = -\Big(\underbrace{\text{Cost}}_{\text{computation}}
+         + 10\,\underbrace{\text{Err}}_{\text{accuracy}}
+         + 30\,\underbrace{\text{Thresh}}_{\text{correct verdict}}\Big)
+\]
+\vspace{-4mm}
+\begin{itemize}
+  \item $\text{Cost} = (N/N_f)^{3/2}$: cost of the solve ($N$ nodes; 1 for the fine mesh).
+  \item $\text{Err}$: mean temperature gap to the fine mesh.
+  \item $\text{Thresh}$: gap between the \emph{danger levels}
+        $S_j = \sigma\big((M_j - T_{\text{crit},j} + 5\,\text{K})/2\,\text{K}\big)$ of the
+        components ($M_j$: maximum temperature), with the chosen mesh and with the fine mesh:
+        missing an overheating is costly.
+\end{itemize}
+
+\bloc{3}{The problem in RL terms}
+\textbf{Idea}: learn, on 2,000 training assemblies, a \emph{policy} that directly chooses a good
+mesh, without trying combinations.\par\vspace{1.5mm}
+{\centering
+\begin{tikzpicture}[
+    font=\fontsize{9}{10.5}\selectfont,
+    boite/.style={draw=bleu, line width=0.7pt, rounded corners=1.2mm, fill=white,
+                  align=center, minimum height=9mm, inner sep=1mm},
+    fleche/.style={-{Stealth[length=2mm]}, line width=0.8pt, color=marine}]
+  \node[boite] (g) {\textbf{state}\\assembly};
+  \node[boite, fill=fondbleu, right=4mm of g] (p) {\textbf{policy}\\network};
+  \node[boite, right=4mm of p] (a) {\textbf{action}\\one level\\per plate};
+  \node[boite, right=4mm of a] (s) {mesh +\\solve};
+  \node[boite, right=4mm of s] (r) {\textbf{reward}\\$r$};
+  \draw[fleche] (g) -- (p);
+  \draw[fleche] (p) -- (a);
+  \draw[fleche] (a) -- (s);
+  \draw[fleche] (s) -- (r);
+  \draw[fleche] (r.south) -- ++(0,-4.5mm) -| (p.south);
+  \node[below, color=marine] at ($(p.south)!0.5!(r.south) + (0,-4.5mm)$)
+       {\textbf{PPO} improves the policy};
+\end{tikzpicture}\par}
+\vspace{1mm}
+One decision per assembly, hence a single-step episode (contextual bandit). The policy sees the
+assembly as a \textbf{graph}: plates are the nodes, contacts the edges.
+
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.52\linewidth}
+
+\bloc{4}{Compared methods}
+{\fontsize{9.5}{11.2}\selectfont
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{27mm}X>{\centering\arraybackslash}p{13mm}@{}}
+\textbf{Method} & \textbf{How it chooses the mesh} & \textbf{Solves}\\
+\hline
+\famille{gris}All at 2\,mm & The same mesh everywhere: the best uniform mesh. & 1\\
+\famille{vertdeau}Heuristic H1 & Hand-written rule: 2\,mm on plates carrying a component,
+  4\,mm on their neighbours, 8\,mm elsewhere. & 1\\
+\famille{vertdeau}Planner & Starts from ``all at 8\,mm'' and refines, step by step, the plate
+  that looks most useful, estimating the error without the fine mesh. & 20\\
+\famille{bleu}MLP & Network trained with PPO, applied to each plate separately. & 1\\
+\famille{bleu}GNN 1 & Graph network: each plate takes its neighbours into account. Trained with
+  PPO. & 1\\
+\famille{bleu}GNN 2 & The same network, first trained to imitate a search that uses the fine
+  mesh, then PPO. & 1\\
+\famille{grisfonce}Oracle & Tries plate-by-plate changes knowing the true reward: unusable in
+  practice, serves as the upper reference. & $\approx$\,1,900\\
+\hline
+\end{tabularx}
+\par\vspace{0.5mm}{\color{encre2}Solves: finite-element solves per assembly. Settings chosen
+outside the test set.}\par}
+
+\bloc{5}{Main result}
+\textbf{All three learned policies beat the best hand-written rule.} GNN 2 recovers 64\% of the
+possible gain and beats H1 on 86 of 100 assemblies.
+
+\includegraphics[width=\linewidth]{part_de_la_marge.pdf}
+\legende{Share of the possible gain: 0\% = all at 2\,mm, 100\% = oracle; mean over 100 test
+assemblies never seen in training. Fine mesh: $-538$\%. Planner: cost of its 20 solves included.}
+
+\bloc{6}{Cost and safety}
+\includegraphics[width=\linewidth]{cout_securite.pdf}
+\legende{Cost: mean value of the reward's Cost term. In wall-clock time the gain is smaller
+(×5 for GNN 2).}
+
+\end{minipage}
+
+% ============================== Bottom band ==============================
+\bloc{7}{Where does each method refine the mesh?}
+\begin{minipage}[t]{0.685\linewidth}
+\vspace{0pt}
+\includegraphics[width=\linewidth]{exemple_maillages.pdf}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.29\linewidth}
+\vspace{4mm}
+One test assembly, seen by three methods.
+
+\textbf{H1} puts 2\,mm on every plate that carries a component.
+
+\textbf{GNN 2} and the \textbf{oracle} keep 2\,mm where two components exceed their
+$T_\text{crit}$ by 3 to 6\,K (fragile verdict), and a single node where a component exceeds it by
+25\,K (safe verdict).
+\begin{encart}
+\textbf{Refine where the ``exceeds or not'' decision is at stake, not wherever there is a
+component.}
+\end{encart}
+\end{minipage}
+
+\vfill
+{\color{gris}\rule{\linewidth}{0.5pt}}\par\vspace{0.5mm}
+\begin{minipage}[c]{0.88\linewidth}
+{\fontsize{8.5}{10.2}\selectfont\color{encre2}
+\textbf{Limitations.} One training seed per network and 100 test assemblies: the gaps between
+GNN 1, GNN 2 and the MLP are close to the standard error. The oracle estimates the bound without
+proving it. Cost is an indicator: wall-clock time also includes the mesher.\\
+\textbf{Data.} Test seeds 600000 to 600099, v3 configuration frozen after calibration. P1 finite
+elements (scikit-fem), Gmsh meshing, PyTorch. Details: \texttt{docs/comparaison\_finale.md} (in French).\par}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.1\linewidth}\raggedleft
+% Remove if the repository is not public
+\qrcode[height=12mm]{https://github.com/hadFares/RL-FEM}
+\end{minipage}
+
+\end{document}
