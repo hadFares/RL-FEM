@@ -349,6 +349,79 @@ def figure_probleme(cfg, seed, path):
             "rates": int(missed.sum())}
 
 
+GRAINE_SITE = 600064  # assemblage de la figure d'ouverture du site du projet (karambatoure6-sys.github.io/rl-fem-site-test)
+ROUGE = "#ec4647"     # composants (site du projet)
+T_RAMP = ["#fdf1e9", "#fbd3b9", "#f8ad84", "#f47230", "#d4561a", "#a33f10", "#6e2a0a"]  # orange du site
+
+
+def figure_probleme_1mm(cfg, seed, path):
+    """Figure d'ouverture du site du projet, « Tout à 1 mm (référence) » : à gauche le niveau de chaque
+    plaque (toutes à 1 mm, en bleu), les composants (cadres rouges) et l'écoulement d'air ; à droite
+    l'échauffement T − T_air du maillage fin (dégradé orange), composants au-dessus de T_crit en rouge."""
+    import env
+    from comparer_planificateur import timed_reference
+    from mesh import level_sizes
+
+    asm = generate_assembly(seed, cfg["generateur"])
+    sizes = level_sizes(cfg)
+    n = len(asm.plates)
+    ref, _ = timed_reference(asm, sizes)
+    info = ref.info(asm)
+    fine = env.solve_levels(asm, [0] * n, sizes)
+    hot = info.Mf > info.T_crit
+    dT = fine.T - asm.T_inf
+    cmap = LinearSegmentedColormap.from_list("site", T_RAMP)
+
+    xs = [p.x for p in asm.plates] + [p.x + p.width for p in asm.plates]
+    ys = [p.y for p in asm.plates] + [p.y + p.height for p in asm.plates]
+    fig, axes = plt.subplots(1, 2, figsize=(L_GAUCHE, 2.8), layout="constrained")
+    if LANGUE == "en":
+        titles = [f"All plates at 1 mm: {num(len(fine.nodes))} nodes\n(the reference) · arrow: air flow",
+                  "Resulting temperature rise\nred: component above its T_crit"]
+        cb_label, air = "temperature rise T − T_air (K)", "air"
+    else:
+        titles = [f"Tout à 1 mm : {num(len(fine.nodes))} nœuds\n(la référence) · flèche : écoulement d'air",
+                  "Échauffement obtenu\nrouge : composant au-dessus de sa T_crit"]
+        cb_label, air = "échauffement T − T_air (K)", "air"
+
+    # Gauche : niveaux (toutes les plaques à 1 mm), composants, écoulement
+    ax = axes[0]
+    for p in asm.plates:
+        ax.add_patch(Rectangle((p.x, p.y), p.width, p.height, facecolor=NIVEAUX[0], edgecolor="white", lw=1.2))
+    for c in asm.components:
+        ax.add_patch(Rectangle((c.x, c.y), c.width, c.height, fill=False, edgecolor=ROUGE, lw=1.3, zorder=3))
+    (x0, y0), (dx, dy), L = asm.x0, asm.flow_direction, 20.0
+    ax.annotate("", (x0 + L * dx, y0 + L * dy), (x0, y0), annotation_clip=False, zorder=5,
+                arrowprops=dict(arrowstyle="-|>", color=INK, lw=1.6, mutation_scale=10))
+    ax.plot([x0], [y0], "o", color=INK, ms=3.5, zorder=5, clip_on=False)
+    ax.text(x0, y0 - 3, air, color=INK, fontsize=FS - 2, ha="center", va="top", zorder=5)
+
+    # Droite : échauffement du maillage fin
+    ax = axes[1]
+    tpc = ax.tripcolor(fine.nodes[:, 0], fine.nodes[:, 1], fine.triangles, dT, shading="gouraud", cmap=cmap,
+                       vmin=0, vmax=float(dT.max()), rasterized=True)
+    # Maillage (comme le bouton « afficher le maillage » du site : arêtes gris foncé translucides)
+    ax.triplot(fine.nodes[:, 0], fine.nodes[:, 1], fine.triangles, color=INK, lw=0.12, alpha=0.35)
+    for p in asm.plates:
+        ax.add_patch(Rectangle((p.x, p.y), p.width, p.height, fill=False, edgecolor=INK, lw=0.6, alpha=0.7))
+    for j, c in enumerate(asm.components):
+        if hot[j]:
+            ax.add_patch(Rectangle((c.x, c.y), c.width, c.height, fill=False, edgecolor="white", lw=2.6, zorder=3))
+            ax.add_patch(Rectangle((c.x, c.y), c.width, c.height, fill=False, edgecolor=ROUGE, lw=1.4, zorder=4))
+        else:
+            ax.add_patch(Rectangle((c.x, c.y), c.width, c.height, fill=False, edgecolor=INK, lw=0.7, zorder=3))
+    for ax, title in zip(axes, titles):
+        _cadre(ax, xs, ys)
+        ax.set_title(title, fontsize=FS - 1.5, color=INK, loc="left")
+    cb = fig.colorbar(tpc, ax=axes, location="right", fraction=0.04, aspect=18, shrink=0.85)
+    cb.set_label(cb_label, color=INK2, fontsize=FS - 1.5)
+    cb.ax.tick_params(labelsize=FS - 1.5, colors=INK2, length=0)
+    cb.outline.set_visible(False)
+    save(fig, path)
+    return {"graine": seed, "N_f": len(fine.nodes), "composants": len(asm.components), "au_dessus": int(hot.sum()),
+            "dT_max": float(dT.max())}
+
+
 # --------------------------------------------------------------------------------------------
 # Apprentissage
 
@@ -412,6 +485,7 @@ def main():
     figure_cout_securite(ms, data["resume"]["composants_au_dessus_de_T_crit"], out / "cout_securite")
     figure_exemple(rows, cfg, seed, out / "exemple_maillages")
     pb = figure_probleme(cfg, seed, out / "probleme")
+    print("problème (1 mm) :", figure_probleme_1mm(cfg, GRAINE_SITE, out / "probleme_1mm"))
     figure_apprentissage(out / "apprentissage")
     if LANGUE == "en" or MEILLEUR_GNN:
         print("figures :", out)
