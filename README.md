@@ -5,7 +5,7 @@ Page unique publiée sur GitHub Pages par `.github/workflows/pages.yml`.
 - `index.html` : la page (HTML, CSS et JS dans un seul fichier, sans dépendance).
 - `img/` : figures de la v3 (problème, choix de chaque méthode sur l'assemblage de test 600064,
   entraînement du MLP et de la GNN), produites à partir des résultats des branches
-  `complexification-modele`, `reparation-gnn`, `mlp-v3-calibre` et `planificateur` de
+  `complexification-modele`, `reparation-gnn`, `mlp-v3` et `planificateur` de
   [hadFares/RL-FEM](https://github.com/hadFares/RL-FEM).
 - `data/v3_exemple.json` : données de la figure interactive d'ouverture (géométrie de l'assemblage
   600064, choix de chaque méthode et champ de température calculé avec chaque maillage).
