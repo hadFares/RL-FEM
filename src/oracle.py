@@ -147,11 +147,28 @@ def neighbors(action: tuple, L: int) -> list[tuple]:
     return [action[:i] + (other,) + action[i + 1:] for i, lv in enumerate(action) for other in range(L) if other != lv]
 
 
-def run_oracle(ev: Evaluator, keys, settings: dict, extra_starts: dict | None = None, log=None) -> dict:
+def plate_costs(ev: Evaluator, k: str, action, rc: dict) -> np.ndarray:
+    """Coût de chaque niveau pour chaque plaque, les autres plaques gardant leur niveau :
+    C[l, i] = r(action) - r(action avec la plaque i au niveau l), de forme (L, n), nul au niveau
+    de `action`. Au point final d'une descente, ces voisins sont déjà dans le cache et C >= 0."""
+    action = tuple(int(v) for v in action)
+    nbs = neighbors(action, ev.L)
+    ev.ensure((k, a) for a in nbs)
+    r0 = ev.rewards(k, [action], rc)[0]
+    C = np.zeros((ev.L, len(action)))
+    for a, r in zip(nbs, ev.rewards(k, nbs, rc)):
+        i = next(j for j, (x, y) in enumerate(zip(a, action)) if x != y)
+        C[a[i], i] = r0 - r
+    return C
+
+
+def run_oracle(ev: Evaluator, keys, settings: dict, extra_starts: dict | None = None, log=None,
+               uniform_starts=None) -> dict:
     """Oracle multi-départs pour chaque assemblage (clé) et chaque réglage de poids.
 
-    settings     : {nom: section "recompense"} ;
-    extra_starts : {clé: [actions]} ajoutées aux L départs uniformes (action de la GNN).
+    settings       : {nom: section "recompense"} ;
+    extra_starts   : {clé: [actions]} ajoutées aux départs uniformes (action de la GNN) ;
+    uniform_starts : niveaux des départs uniformes (par défaut les L niveaux : l'oracle du plan).
     Renvoie {(clé, nom): {"action", "r", "depart", "finals", "pas", "resolutions"}} où
     "resolutions" est le nombre d'actions distinctes dont ce (clé, nom) a eu besoin.
     """
@@ -159,7 +176,7 @@ def run_oracle(ev: Evaluator, keys, settings: dict, extra_starts: dict | None = 
     descents = []
     for k in keys:
         n = len(ev.asm[k].plates)
-        starts = [tuple([lv] * n) for lv in range(L)]
+        starts = [tuple([lv] * n) for lv in (range(L) if uniform_starts is None else uniform_starts)]
         for a in (extra_starts or {}).get(k, []):
             if tuple(int(v) for v in a) not in starts:
                 starts.append(tuple(int(v) for v in a))

@@ -12,6 +12,14 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
 | ND02 | T5 | 10 processus de calcul au lieu de 7 (la règle sur G reste jugée à 7 ; à 10, G = 16 donnerait encore moins de 2 000 itérations en 4 h) | oracle 3 fois plus cher que prévu (2 000 résolutions par oracle à n = 12) ; débit mesuré en T4 : 35,3 résolutions/s avec 10 processus, 29,6 avec 7, 31,9 avec 12 |
 | ND03 | T7 | plausibilité : ΔT_crit tiré dans [15, 40] K au lieu de [15, 60] K (un seul ajustement, la plage de puissance est gardée) | au départ, 19,0 % des composants dépassent (20 % requis) et 9,3 % sont à moins de 5 K (15 % requis) ; aucune mise à l'échelle de la puissance (0,2 à 5 fois) ne satisfait les trois critères : la part à 5 K plafonne à 15,2 % (facteur 2,15), où le 95e centile de ΔT_f vaut 233 K (> 200) ; après ajustement (recalculé) : 28,7 % et 15,05 % |
 | ND04 | T6 | densité de puissance maximale et indicateur de danger P/(2 h̄ A ΔT_crit,min) passés en log1p | valeurs brutes très étalées (densités de 500 à 750 000 W/m²) ; transformation monotone, 0 reste 0 sans composant |
+| ND05 | T7 | branche poussée sur `origin` le 1er décembre à 21h37 (commits jusqu'à T6), alors que le plan dit de ne jamais pousser | demande explicite de l'utilisateur ; `main` n'est pas touché |
+| ND06 | T10 | budget PPO : 120 min au lieu de 4 h (6 000 itérations au plus) ; PPO tourne en même temps que l'oracle du test au début | Fares demande que tout soit terminé dans 3 à 4 h (00:00) ; la règle « pas d'apprentissage » (1 500 itérations) risque de ne pas être atteinte |
+| ND07 | T9 | imitation sur les 50 assemblages de calibration de T7, dont l'action de l'oracle est déjà calculée (35 apprentissage, 5 arrêt précoce, 10 tenus à l'écart), au lieu de 350 assemblages d'entraînement | 350 oracles = ~700 000 résolutions (~4 h) ; même la variante à départ unique (~75 min) ne tenait plus dans le délai ; la règle « < 30 % → revoir les entrées » n'est pas appliquée (pas le temps de refaire T6) |
+| ND08 | T11 | politique aléatoire : 16 tirages par assemblage au lieu de 64 | délai |
+| ND09 | T8, T11 | oracle sur le test avec les départs uniformes 1, 2, 3 (+ l'action de la GNN en T11) au lieu des 5 | délai : l'oracle complet du test aurait demandé ~2 h de plus ; sur les 50 assemblages de calibration, {1, 2, 3} retrouve l'oracle complet dans 98 % des cas, perte moyenne 0,01 % de la marge ({1, 3} : 88 %, 0,23 % ; {1} seul : 74 %, 0,56 %) |
+| ND10 | T10 | relance 1 de PPO (règle « pas d'apprentissage ») à l'itération 1 500 : politique neuve, lr = 1e-3 au lieu de 3e-4 | à l'itération 1 500, r déterministe sur les 50 assemblages de suivi = −0,362, moins bien que le meilleur uniforme (−0,264) ; relance à 72,7 min cumulées, il reste ~47 min de budget (ND06) |
+| ND12 | T9 complète | après le rapport : cibles par descente à départ unique (niveau 1) au lieu de l'oracle complet ; tenus à l'écart = les 50 assemblages de calibration de T7 (actions de l'oracle complet lues dans `calibration.json`) au lieu de 50 graines d'entraînement ; arrêt précoce sur le r de l'argmax (graines 0 à 49) au lieu de l'entropie croisée ; pertes douces et regret en plus de l'entropie croisée ; courbe d'apprentissage | départ unique : 74 % d'oracles exacts, 99,4 % de la marge, ~430 résolutions au lieu de ~1 900 ; tenus à l'écart : 50 résolutions au lieu de ~100 000 pour un oracle sur 50 graines d'entraînement ; voir la section « T9 complète » |
+| ND11 | T10 | seconde relance « pas d'apprentissage » (erreur de mise en œuvre : la règle se redéclenchait à l'itération 1 500 de chaque entraînement, même avec lr déjà à 1e-3) ; la politique du deuxième entraînement est perdue ; le troisième entraînement (lr 1e-3) reçoit 25 min de plus (budget 145 min au lieu de 120) | à 117,7 min, deuxième entraînement à r déterministe −0,317 sur le suivi ; sans ces 25 min, le modèle final n'aurait eu que ~70 itérations ; règle corrigée dans `src/train.py` (une seule fois) |
 
 ## T0. Préalables (1er décembre 2026)
 
@@ -275,3 +283,241 @@ dans le tableau ci-dessous et dans le rapport (`docs/rapport_v3.md`).
     blocs diagonaux) ;
   - grandeurs recalculées à la main (Biot, puissances, danger, ΔT_crit minimal) ; h moyen à 2e-3
     près d'une grille 200 × 200.
+
+## T7. Calibration et critère de passage
+
+- `src/calibration.py`, sur les seuls assemblages de calibration (graines [500000, 500100)) ;
+  le jeu de test n'est pas lu. Durée : 20:08 → 23:09 (3 h), presque toute pour l'oracle sur
+  9 réglages × 50 assemblages : 440 800 résolutions en 10 736 s (41 /s, 10 processus). Un
+  réglage seul demande ~1 900 résolutions par assemblage : les 9 réglages en partagent ~49 %.
+  Résultats : `results/v3/calibration.json`, `results/v3/calibration.log`.
+- **Étape 1, plausibilité** (100 assemblages, 505 composants) :
+  - au départ : ΔT_f médian 30,7 K ✔, 95e centile 108,7 K ✔ ; 19,0 % des composants au-dessus
+    de leur T_crit ✘ (20 à 50 %) ; 9,3 % à moins de 5 K ✘ (≥ 15 %) ;
+  - **ajustement (ND03)** : ΔT_crit tiré dans [15, 40] K au lieu de [15, 60] K. La plage de
+    puissance est gardée : aucune mise à l'échelle des puissances (0,2 à 5 fois, calcul exact par
+    linéarité) ne satisfait les trois critères (la part à 5 K plafonne à 15,2 % pour un facteur
+    2,15, où le 95e centile de ΔT_f vaut 233 K > 200). Prévu par le calcul et vérifié en
+    recalculant les références : **28,7 %** au-dessus, **15,05 %** à moins de 5 K, ΔT_f inchangé.
+    Un ajustement sur les 3 permis.
+- **Étape 2, poids** (50 premiers assemblages ; oracle à départs uniformes) :
+
+  | (β, γ) | marge relative | part du seuil | niveaux de l'oracle 0 / 1 / 2 / 3 / 4 | meilleur uniforme | admissible |
+  |---|---|---|---|---|---|
+  | (10, 2) | 0,398 | 0,52 | 0,7 / 13,6 / 30,9 / 37,6 / 17,2 % | 2 | non (niveau 0) |
+  | (10, 10) | 0,620 | 0,20 | 2,2 / 17,1 / 30,7 / 31,2 / 18,9 % | 1 | non |
+  | **(10, 30)** | **0,647** | **0,53** | **4,0 / 19,2 / 29,2 / 30,3 / 17,2 %** | **1** | **oui** |
+  | (30, 2) | 0,462 | 0,26 | 3,8 / 21,2 / 33,4 / 30,1 / 11,4 % | 2 | non (seuil) |
+  | (30, 10) | 0,497 | 0,23 | 4,2 / 25,0 / 31,4 / 27,9 / 11,4 % | 1 | non (seuil) |
+  | (30, 30) | 0,560 | 0,57 | 5,6 / 27,0 / 31,2 / 24,7 / 11,4 % | 1 | oui |
+  | (100, 2) | 0,380 | 0,03 | 9,3 / 31,0 / 32,8 / 19,2 / 7,6 % | 1 | non (seuil) |
+  | (100, 10) | 0,400 | 0,23 | 10,0 / 32,8 / 30,9 / 19,1 / 7,3 % | 1 | non (seuil) |
+  | (100, 30) | 0,473 | 0,52 | 11,1 / 34,7 / 29,2 / 17,1 / 8,0 % | 1 | oui |
+
+  **Retenu : β = 10, γ = 30** (plus grande marge relative parmi les 3 admissibles), selon la règle
+  écrite à l'avance ; la contrainte sur les niveaux n'a pas eu à être retirée. β et γ passent donc
+  de (30, 2) à (10, 30). Avec ce réglage : r̄(oracle) = −0,098, r̄(meilleur uniforme = niveau 1,
+  2 mm) = −0,279 ; marge 0,180 = Tps 0,095 + Err −0,010 + Seuil 0,096 (53 %) : l'oracle échange un
+  peu d'erreur contre beaucoup de temps et un meilleur seuil. r̄ de chaque uniforme : −1,000 /
+  −0,279 / −0,475 / −0,896 / −2,465.
+- **Étape 3, critère de passage** (mêmes 50 assemblages, β = 10, γ = 30) :
+  - H1 réglé : (1, 2, 3) (2 mm sur les plaques à composant, 4 mm sur leurs voisines, 8 mm
+    ailleurs) : r̄ = −0,2348, **24,3 %** de la marge ;
+  - H2 réglé : t_m = 5 K, t_d = 463 W/m² (1er quartile), niveaux 1 / 2 : r̄ = −0,2327,
+    **25,5 %** de la marge ; la résolution grossière coûte Tps = 7e-4 ;
+  - ✔ (a) marge relative 0,647 ≥ 0,40 ; ✔ (b) la meilleure base (H2) prend 25,5 % < 50 %.
+    **Critère réussi au premier tour** : le générateur n'est pas modifié au-delà de ND03.
+- **Gel** : `config/v3.json` reçoit β = 10, γ = 30, ΔT_crit ∈ [15, 40] K et
+  `"gel": {"apres": "T7", "empreinte_physique": "bde915c09e", "critere_de_passage_reussi": true}`.
+  À partir d'ici, ni le générateur, ni les poids, ni le jeu de test ne changent.
+- **Validation de l'oracle refaite pour la configuration gelée** (n = 5, ΔT_crit ∈ [15, 40]) : les
+  champs (N, Err, M^g) ne dépendent pas de T_crit et changer la plage de ΔT_crit ne décale aucun
+  tirage ; les termes déjà calculés ont donc été recopiés (vérifié : assemblages identiques hormis
+  T_crit, 12 actions recalculées identiques à 0,0 près). Réglage (10, 30) : **99,96 % de la
+  marge, optimum exact 19 fois sur 20** ; les 9 réglages : ≥ 99,96 % et ≥ 95 %. L'ancienne
+  validation est gardée dans `validations_precedentes`. Le test vérifie maintenant que la
+  validation porte sur la configuration en vigueur.
+- Tests : `tests/test_calibration.py` (configuration gelée et cohérente avec la calibration ;
+  règle des poids appliquée telle qu'écrite ; critère cohérent).
+
+## T8. Références fines et oracle sur le test
+
+- `scripts/oracle_test.py` : références fines des 2 000 assemblages d'entraînement et des 100 de
+  test (158 s, 10 processus), puis oracle aux poids gelés sur les 100 assemblages de test.
+- Premier lancement avec les 5 départs uniformes : arrêté après le premier tour (21 920
+  résolutions, 10 min) quand le délai de 3 à 4 h a été fixé ; l'oracle complet aurait demandé
+  ~2 h de plus. Relancé avec les départs uniformes **1, 2, 3 (ND09)** : sur les 50 assemblages
+  de calibration, ces trois départs retrouvent l'oracle complet dans 98 % des cas, avec une perte
+  moyenne de 0,01 % de la marge (mesure sur le cache, sans résolution). Le départ « action de la
+  GNN » est ajouté en T11.
+- 📏 90 895 résolutions nouvelles en 2 074 s (PPO tournait en même temps), 15 tours, **1 043
+  résolutions par oracle** à 3 départs. r̄(oracle) sur le test = **−0,0998**. Départ gagnant :
+  niveau 1 pour 71 assemblages, niveau 3 pour 17, niveau 2 pour 12.
+- Sorties : `results/v3/oracle_test.json` (action, r, départ gagnant de chaque assemblage),
+  `results/v3/oracle_test.log`. Les termes sont dans le cache, relus par T11.
+
+## T9. Imitation de l'oracle (version réduite, ND07)
+
+- Faute de temps (ND07), pas d'oracle sur 350 assemblages d'entraînement (~700 000 résolutions,
+  ~4 h). `src/imitation.py --source calibration` reprend les 50 assemblages de calibration de T7,
+  dont l'action de l'oracle aux poids gelés est déjà dans `results/v3/calibration.json` : 35 pour
+  l'apprentissage, 5 pour l'arrêt précoce (entropie croisée de validation), 10 tenus à l'écart.
+  Mêmes entrées, même GNN (K = 11, 64 neurones), normalisation sur les 2 000 assemblages
+  d'entraînement ; Adam, lr 1e-3, lots de 16, patience 40 époques. Durée : ~1 min de calcul.
+  Le mode complet (`--source entrainement`, avec `--depart-unique` pour des cibles 5 fois moins
+  chères) est dans le code mais n'a pas été lancé.
+- 📏 Résultats (`results/v3/imitation/imitation.json`) :
+
+  | | perte de validation (ln 5 = 1,61) | part de la marge, 10 tenus à l'écart | plaques égales à l'oracle | assemblages égaux à l'oracle |
+  |---|---|---|---|---|
+  | avec graphe | 1,43 (époque 12 sur 53) | **−652 %** (r = −1,45) | 30 % | 0 / 10 |
+  | sans graphe | 1,34 (époque 82 sur 123) | **−94 %** (r = −0,45) | 33 % | 0 / 10 |
+
+  Sur leurs propres assemblages d'apprentissage : −266 % et −66 % de la marge.
+- Lecture : avec 35 exemples, le réseau n'apprend presque rien (perte à peine sous celle de la loi
+  uniforme), et l'argmax d'une loi presque plate place le niveau 0 sur quelques plaques, ce qui
+  fait exploser Tps. Cette version réduite **ne donne ni référence supervisée ni plafond de
+  représentation** ; elle ne permet aucune conclusion sur les entrées ou sur le graphe (en v2,
+  200 exemples suffisaient pour 54 % de la marge). La règle « < 30 % → revoir les entrées » n'est
+  pas appliquée (ND07). Les deux modèles sont gardés et évalués sur le test en T11.
+
+## T10. Entraînement PPO
+
+- `src/train.py` réécrit pour la v3 (committé par Fares, `1d37ab9`) : jeu fixe des 2 000
+  assemblages d'entraînement, B = 16, **G = 8 (ND01)**, 4 passes, mini-lots de 64, écrêtage 0,2,
+  lr 3e-4, grad_clip 0,5, avantages leave-one-out normalisés par assemblage, bonus 0,1365 sur
+  l'entropie de la loi jointe ; GNN K = 11, 64 neurones, 24 entrées (T6). Termes en cache mémoire,
+  résolutions sur 10 processus (ND02). Tranches de 60 min au plus avec `--resume`, PID dans
+  `results/v3/train.pid`. **Budget ramené à 120 min (ND06)**.
+- Journal toutes les 100 itérations (`results/v3/ppo/train_eval.csv`) : fraction de chaque niveau
+  (moyenne des 100 itérations), entropie par plaque, r déterministe sur les 50 assemblages de
+  suivi (graines 0 à 49), résolutions nouvelles par itération (128 sur 128 : le cache ne sert
+  presque jamais, comme prévu par le plan).
+- Règles de relance, automatiques :
+  - effondrement : seuls les niveaux 1 à 4 sont surveillés (le niveau 0 sert dans 4,0 % des choix
+    de l'oracle en calibration, sous 5 %). Le niveau 4 est tombé vers 1 % des tirages dès
+    l'itération ~80, mais il a oscillé autour de 1 % (69 % des itérations sous 1 % entre 100 et
+    640) sans jamais rester dessous 500 itérations de suite : pas de relance ;
+  - **pas d'apprentissage** : à l'itération 1 500 (72,7 min), r déterministe sur le suivi =
+    −0,362 contre −0,264 pour le meilleur uniforme → **relance 1 (ND10)** : politique neuve,
+    lr = 1e-3, ~47 min de budget restant.
+  - deuxième relance, à l'itération 1 500 du deuxième entraînement (117,7 min ; r déterministe
+    −0,317) : **erreur de mise en œuvre (ND11)**, la règle se redéclenchait alors que lr valait
+    déjà 1e-3. Elle a remplacé la politique du deuxième entraînement par une politique neuve.
+    Le troisième entraînement a reçu 25 min de plus (budget 145 min) ; règle corrigée (une seule
+    fois).
+- Actions uniformes sur les 50 assemblages de suivi : −1,000 / **−0,264** / −0,362 / −0,695 /
+  −2,324 (tout à 1, 2, 4, 8 mm, un nœud).
+- Entraînement 1 (lr 3e-4) : r déterministe sur le suivi −0,695 (itération 1, = tout à 8 mm),
+  puis **−0,362 (= tout à 4 mm) à presque toutes les mesures**, au mieux −0,326 (itération 900).
+  Entraînement 2 (lr 1e-3) : −0,264 à l'itération 1 (= tout à 2 mm), puis −0,362 presque partout,
+  au mieux −0,308 (800), −0,317 à 1 500. **L'argmax de la politique est resté une action
+  uniforme** : la politique a appris une loi des niveaux commune à toutes les plaques (tirages
+  ~31 % niveau 1, ~47 % niveau 2, ~20 % niveau 3, ~1 % niveaux 0 et 4 ; entropie par plaque
+  1,61 → ~1,05–1,10), pas où raffiner. r moyen des tirages : −0,384 sur les 200 premières
+  itérations, −0,360 sur les 200 dernières (entraînement 1).
+- Itérations à ~10 s tant que l'oracle du test tournait en même temps, puis 1,7–1,9 s.
+- Entraînement 3 (lr 1e-3, 117,7 → 145,3 min) : 891 itérations ; r déterministe sur le suivi
+  −0,362 (= tout à 4 mm) à **toutes** les mesures ; fin à −0,362.
+- Bilan (`results/v3/ppo/train_summary.json`) : arrêt « budget », 145,3 min, 2 relances.
+  ✔ **politique déterministe meilleure que l'aléatoire sur le suivi** : −0,362 contre −0,841
+  (16 tirages par assemblage). Elle ne bat pas le meilleur uniforme (−0,264).
+- Fichiers : `results/v3/ppo/` (journaux, `model.pt` = politique finale du troisième
+  entraînement, journaux des 3 tranches) ; les points de reprise sont hors de git.
+
+## T11. Évaluation sur le test
+
+- `src/evaluate.py --departs 1,2,3 --aleatoire 16` (relit le cache ; ND08, ND09) →
+  `results/v3/eval.json`, `results/v3/eval.log`, `figures/v3/erreur_cout.png`,
+  `figures/v3/niveaux.png`, `figures/v3/courbes_entrainement.png`. La partie indépendante de PPO
+  (uniformes, H1, H2, aléatoire, imitation : 1 855 résolutions) avait été précalculée pendant
+  l'entraînement ; l'évaluation finale a pris ~1 min. L'action de la GNN étant « tout à 4 mm »
+  presque partout, le départ « GNN » de l'oracle se confond avec le départ uniforme 2 (le
+  compteur `oracle_depart_gnn_gagnant` = 11 désigne ce départ).
+- 📏 100 assemblages de test, marge relative de l'oracle **0,595** (r̄ = −0,0998 contre −0,2465
+  pour le meilleur uniforme, tout à 2 mm) :
+
+  | méthode | r̄ | part de la marge |
+  |---|---|---|
+  | oracle | −0,0998 | 100 % |
+  | H1 | −0,1934 | 36,2 % |
+  | H2 | −0,1948 | 35,2 % |
+  | meilleur uniforme (2 mm) | −0,2465 | 0 % |
+  | GNN PPO (argmax) | −0,3728 | −86,1 % |
+  | GNN PPO stochastique | −0,3999 | −104,6 % |
+  | GNN imitation sans graphe | −0,4052 | −108,3 % |
+  | aléatoire | −0,8099 | −384,1 % |
+  | GNN imitation | −0,8190 | −390,3 % |
+
+  Écarts appariés : GNN PPO − meilleur uniforme −0,126 (e.t. 0,038, mieux sur 62 assemblages) ;
+  − H1 −0,179 (0,038) ; − H2 −0,178 (0,038) ; − imitation +0,446 (0,081) ; imitation − sans graphe
+  −0,414 (0,096). Par n (part de la marge, H1 / H2 / GNN PPO) : n = 10 : 33 / 37 / −93 % ;
+  n = 11 : 31 / 25 / −116 % ; n = 12 : 47 / 47 / −38 %. Taux de dépassements manqués : 0 % pour
+  l'oracle et le meilleur uniforme, 1 % pour H1 et H2, 3 % pour la GNN PPO ; aucune fausse alerte
+  pour aucune méthode ; verdict juste sur 100 % des assemblages pour l'oracle, H1, H2, le meilleur
+  uniforme, 97 % pour la GNN PPO.
+- Tests : `tests/test_resultats_v3.py` (✔ T10 : politique meilleure que l'aléatoire sur le
+  suivi ; T11 : `eval.json` complet et cohérent, tout au niveau 0 = référence, oracle ≥ GNN).
+
+## T12. Rapport
+
+- `docs/rapport_v3.md` : alertes, changements par rapport à la v2, calibration, validation de
+  l'oracle, entraînement, résultats sur le test, conclusions, fichiers et commandes.
+- T13 (seconde graine, sensibilité à L, PPO sans graphe) : non fait, faute de temps.
+
+## T9 complète : préparation (2 décembre)
+
+Suite de la piste 1 du rapport : la version réduite (ND07, 35 exemples) ne disait rien. Protocole
+revu (ND12), code dans `src/imitation_complete.py`, en deux étapes lancées séparément.
+
+- **Cibles** (`cibles --n N`) : pour les graines d'entraînement 0 à N − 1, descente plaque par
+  plaque depuis un seul départ uniforme, le niveau 1, choisi par la règle « auto » (celui qui
+  retrouve le plus souvent l'oracle complet sur les 50 assemblages de calibration, tableau
+  ci-dessous). C'est la valeur par défaut de `--depart` ; `--depart auto` refait le choix (il faut
+  l'oracle complet de la calibration : ~95 000 résolutions sans le cache). Pour chaque assemblage :
+  action finale a*, r, r du meilleur uniforme, et coûts par plaque
+  C[l, i] = r(a*) − r(a* avec la plaque i au niveau l) (`oracle.plate_costs`), déjà dans le cache
+  puisque la descente a essayé ces voisins avant de s'arrêter. Écrit dans
+  `results/v3/imitation_complete/cibles.json` par paquets de 100 ; relancer avec un N plus grand
+  ne calcule que les graines manquantes.
+- 📏 Sur les 50 assemblages de calibration (lu dans le cache, aucune résolution) :
+
+  | départ unique | oracles exacts | part de la marge | résolutions par assemblage |
+  |---|---|---|---|
+  | niveau 0 | 70 % | 98,4 % | 561 |
+  | **niveau 1 (retenu)** | **74 %** | **99,4 %** | **430** |
+  | niveau 2 | 60 % | 99,0 % | 341 |
+  | niveau 3 | 66 % | 97,6 % | 345 |
+  | niveau 4 | 52 % | 83,8 % | 420 |
+
+  Oracle complet : ~1 900 résolutions. Au point final de l'oracle, le second meilleur niveau d'une
+  plaque coûte en médiane 0,0025 de r ; 26 % des plaques ont un second choix à moins de 0,001
+  (quasi-égalités, surtout entre 4 mm, 8 mm et un nœud), alors que pour les plaques à 1 mm le
+  second choix coûte en médiane 0,062.
+- **Apprentissage** (`apprentissage`) : même GNN (K = 11, 64 neurones, 24 entrées), Adam lr 1e-3,
+  lots de 16 assemblages. Trois pertes : `dure` (entropie croisée vers a*), `douce:T` (entropie
+  croisée vers q ∝ exp(−C/T), T = 0,001 et 0,003), `regret` (Σ_l P(l) C[l, i]). Graines 0 à 49 :
+  arrêt précoce et choix de la perte sur le r de l'argmax (mesuré toutes les 5 époques, patience
+  10 mesures, 300 époques au plus) ; graines 50 et plus : apprentissage ; 50 assemblages de
+  calibration : tenus à l'écart, comparés à l'oracle complet (actions lues dans `calibration.json`,
+  identiques à celles du cache pour les 50), au meilleur uniforme, à H1 et à H2.
+  Chaque perte sur tous les assemblages d'apprentissage, puis, avec la perte retenue, courbe
+  d'apprentissage (125, 250, 500, 1 000, 2 000 assemblages, au plus ce qui est disponible) et
+  ablation sans graphe. Mesures : r et part de la marge sur la calibration, et sur 200 assemblages
+  d'apprentissage par rapport à leurs cibles (la GNN reproduit-elle ses propres cibles ?).
+  Sorties : `imitation.json`, `model.pt`, `model_sans_graphe.pt`, journaux `cibles.log` et
+  `apprentissage.log`.
+- 📏 Coûts : ~11 s par assemblage pour les cibles avec 10 processus (500 assemblages ≈ 1 h 30,
+  2 000 ≈ 6 h) ; ~23 ms par lot de 16 assemblages pour l'apprentissage (~0,7 s par époque avec
+  450 assemblages).
+- `src/evaluate.py` : option `--figures` (dossier des figures), pour évaluer le nouveau modèle sur
+  le test sans écraser les figures du rapport.
+- Autre machine : le cache (`results/cache/`) n'est pas dans git. Les deux étapes n'en ont pas
+  besoin (elles recalculent les références fines, ~0,3 s chacune) ; `evaluate.py` refait l'oracle
+  du test sans le cache (~105 000 résolutions) : évaluer sur la machine qui a le cache.
+- Vérifications : `tests/test_imitation.py` (coûts par plaque exacts pour une récompense séparable,
+  positifs au point final d'une descente quelconque ; valeurs des trois pertes, la perte douce
+  tend vers la dure quand T → 0) ; essai complet à petite échelle (6 assemblages, dossier
+  temporaire) : cibles par paquets et reprise, apprentissage, références sur la calibration
+  (oracle −0,0983, meilleur uniforme −0,2787, H1 24 %, H2 26 % de la marge, comme en T7), puis
+  `evaluate.py` sur ce modèle : oracle, H1, H2 et GNN PPO identiques au rapport.

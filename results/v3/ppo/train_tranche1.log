@@ -1,0 +1,13 @@
+meilleur uniforme (niveau 1) sur le suivi : r = -0.2636 ; niveaux surveillés [1, 2, 3, 4]
+it     1 | r -0.6289 | r_det(50) -0.6952 (unif -0.2636) | tps 0.1775 err 0.0120 seuil 0.0111 | H 1.609 | niveaux 0.20/0.20/0.21/0.19/0.20 | nouvelles 128 | 10.8 s | 1.7 min
+it   100 | r -0.3859 | r_det(50) -0.3620 (unif -0.2636) | tps 0.0620 err 0.0041 seuil 0.0094 | H 1.157 | niveaux 0.03/0.31/0.44/0.19/0.03 | nouvelles 128 | 5.7 s | 12.4 min
+it   200 | r -0.3569 | r_det(50) -0.3620 (unif -0.2636) | tps 0.0516 err 0.0048 seuil 0.0086 | H 1.081 | niveaux 0.01/0.32/0.47/0.19/0.01 | nouvelles 128 | 4.8 s | 20.6 min
+it   300 | r -0.2715 | r_det(50) -0.3620 (unif -0.2636) | tps 0.0513 err 0.0039 seuil 0.0060 | H 1.049 | niveaux 0.01/0.32/0.46/0.19/0.01 | nouvelles 128 | 6.8 s | 28.5 min
+it   400 | r -0.4387 | r_det(50) -0.3620 (unif -0.2636) | tps 0.0522 err 0.0031 seuil 0.0119 | H 1.035 | niveaux 0.01/0.30/0.51/0.18/0.01 | nouvelles 128 | 6.3 s | 35.5 min
+it   500 | r -0.3926 | r_det(50) -0.3605 (unif -0.2636) | tps 0.0595 err 0.0042 seuil 0.0097 | H 1.065 | niveaux 0.00/0.29/0.50/0.20/0.01 | nouvelles 128 | 2.9 s | 42.7 min
+it   600 | r -0.3565 | r_det(50) -0.3565 (unif -0.2636) | tps 0.0548 err 0.0039 seuil 0.0088 | H 1.066 | niveaux 0.00/0.31/0.50/0.18/0.01 | nouvelles 128 | 1.9 s | 45.9 min
+it   700 | r -0.3898 | r_det(50) -0.3551 (unif -0.2636) | tps 0.0530 err 0.0040 seuil 0.0099 | H 1.082 | niveaux 0.01/0.30/0.49/0.19/0.01 | nouvelles 128 | 1.8 s | 48.9 min
+it   800 | r -0.2560 | r_det(50) -0.3303 (unif -0.2636) | tps 0.0610 err 0.0041 seuil 0.0051 | H 1.061 | niveaux 0.01/0.30/0.48/0.20/0.01 | nouvelles 128 | 1.7 s | 51.8 min
+it   900 | r -0.5634 | r_det(50) -0.3257 (unif -0.2636) | tps 0.0704 err 0.0033 seuil 0.0153 | H 1.076 | niveaux 0.01/0.34/0.45/0.19/0.01 | nouvelles 128 | 1.8 s | 54.8 min
+it  1000 | r -0.2591 | r_det(50) -0.3285 (unif -0.2636) | tps 0.0590 err 0.0039 seuil 0.0054 | H 1.002 | niveaux 0.00/0.31/0.50/0.19/0.00 | nouvelles 128 | 1.8 s | 57.6 min
+Tranche finie à l'itération 1014 (58.0 min cumulées) : reprendre avec --resume.

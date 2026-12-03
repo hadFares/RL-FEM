@@ -10,7 +10,7 @@ import pytest
 
 from assembly import Assembly, Component, Plate, upstream_corner
 from baselines import h1_action, h1_grid, h2_action, h2_grid, plate_scores, random_actions
-from config import load_config, results_dir
+from config import load_config, physics_hash, results_dir, with_n_range
 from oracle import neighbors, run_oracle, weight_name, weight_settings
 
 
@@ -130,5 +130,6 @@ def test_validation_contre_l_exhaustif():
     cfg = load_config()
     v = json.loads((results_dir(cfg) / "validation_oracle.json").read_text(encoding="utf-8"))["validation_n5"]
     assert v["n"] == 5 and v["actions_par_assemblage"] == 5**5
+    assert v["empreinte_physique"] == physics_hash(with_n_range(cfg, (5, 5)))    # configuration en vigueur
     r = v["reglages"][weight_name(cfg["recompense"]["beta"], cfg["recompense"]["gamma"])]
     assert r["part_de_la_marge"] >= 0.90 and r["optimum_exact"] >= 0.70

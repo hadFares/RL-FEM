@@ -1,0 +1,17 @@
+00:07:05 références : 2100 assemblages, 62 s
+00:07:06 oracle, tour 1 : 300 descentes actives, 0 résolutions nouvelles
+00:12:16 oracle, tour 2 : 300 descentes actives, 11952 résolutions nouvelles
+00:16:47 oracle, tour 3 : 300 descentes actives, 11652 résolutions nouvelles
+00:21:11 oracle, tour 4 : 300 descentes actives, 11652 résolutions nouvelles
+00:25:20 oracle, tour 5 : 300 descentes actives, 11650 résolutions nouvelles
+00:29:41 oracle, tour 6 : 294 descentes actives, 11389 résolutions nouvelles
+00:33:05 oracle, tour 7 : 272 descentes actives, 10540 résolutions nouvelles
+00:36:58 oracle, tour 8 : 234 descentes actives, 8977 résolutions nouvelles
+00:39:21 oracle, tour 9 : 169 descentes actives, 6452 résolutions nouvelles
+00:40:34 oracle, tour 10 : 97 descentes actives, 3686 résolutions nouvelles
+00:41:10 oracle, tour 11 : 50 descentes actives, 1880 résolutions nouvelles
+00:41:25 oracle, tour 12 : 18 descentes actives, 681 résolutions nouvelles
+00:41:32 oracle, tour 13 : 6 descentes actives, 225 résolutions nouvelles
+00:41:35 oracle, tour 14 : 3 descentes actives, 121 résolutions nouvelles
+00:41:38 oracle, tour 15 : 1 descentes actives, 38 résolutions nouvelles
+00:41:40 oracle sur le test : 90895 résolutions, 2074 s -> C:\Users\33695\Desktop\ecole\UdeM_ecole\RL\maillage_adaptatif\results\v3\oracle_test.json

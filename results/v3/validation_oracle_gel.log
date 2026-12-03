@@ -1,0 +1,11 @@
+23:51:06 tables exhaustives : 20 x 3125 actions, 0 résolutions, 0 s
+23:51:08 b10_g2 : part de la marge 100.0%, optimum exact 100%, 328 résolutions
+23:51:08 b10_g10 : part de la marge 100.0%, optimum exact 100%, 331 résolutions
+23:51:09 b10_g30 : part de la marge 100.0%, optimum exact 95%, 329 résolutions
+23:51:09 b30_g2 : part de la marge 100.0%, optimum exact 100%, 328 résolutions
+23:51:09 b30_g10 : part de la marge 100.0%, optimum exact 100%, 332 résolutions
+23:51:10 b30_g30 : part de la marge 100.0%, optimum exact 100%, 337 résolutions
+23:51:10 b100_g2 : part de la marge 100.0%, optimum exact 100%, 335 résolutions
+23:51:10 b100_g10 : part de la marge 100.0%, optimum exact 100%, 334 résolutions
+23:51:11 b100_g30 : part de la marge 100.0%, optimum exact 100%, 331 résolutions
+23:51:11 écrit C:\Users\33695\Desktop\ecole\UdeM_ecole\RL\maillage_adaptatif\results\v3\validation_oracle.json

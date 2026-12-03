@@ -1,19 +1,25 @@
-"""Entraînement PPO de la politique GNN (docs/consignes_nuit.md §4, §6 étape 5).
+"""Entraînement PPO de la politique GNN, v3 (docs/plan_complexification.md, T10).
 
-Une itération : B assemblages du jeu d'entraînement fixe, G actions tirées par assemblage avec la
-politique courante, récompenses (cache par (graine, action), résolutions réparties sur les
-processus), avantages leave-one-out, puis `epochs` passes de PPO en mini-lots.
+Une itération : B assemblages du jeu d'entraînement fixe (2 000), G actions tirées par assemblage
+avec la politique courante (loi produit sur les plaques), termes calculés en parallèle (cache en
+mémoire), avantages leave-one-out normalisés par assemblage, puis `epochs` passes de PPO en
+mini-lots, avec un bonus sur l'entropie de la loi jointe.
 
-Par tranches : un lancement s'arrête après --minutes (60 au plus) en écrivant un point de reprise,
-et --resume repart de ce point. L'entraînement se termine après budget.iterations itérations ou
-budget.minutes_entrainement minutes cumulées ; il écrit alors results/train_summary.json.
+Journal : une ligne par itération (train_log.csv) ; toutes les 100 itérations, politique
+déterministe sur les 50 assemblages de suivi (graines d'entraînement 0 à 49), entropie par plaque,
+fraction de chaque niveau dans les tirages, résolutions nouvelles par itération (train_eval.csv).
 
-Lancer avec : uv run python src/train.py [--resume] [--minutes 55]
-Relance (§4.4, au plus 2) : uv run python src/train.py --relance --lr 1e-3 --entropie 0.02
+Règles de relance (au plus 2 en tout ; la politique repart de zéro, les minutes s'accumulent) :
+  - effondrement : un niveau qui sert dans au moins 5 % des choix de l'oracle en calibration tombe
+    sous 1 % des tirages pendant 500 itérations -> bonus d'entropie doublé ;
+  - pas d'apprentissage : après 1 500 itérations, r déterministe sur le suivi n'est pas meilleur
+    que le meilleur uniforme -> lr = 1e-3.
 
-v2 (options lues dans la configuration, NUIT_CONFIG=config/v2.json) : "dossier_resultats" ;
-"entrees": "plus_U" (2 grandeurs d'une résolution tout U ajoutées à X) ;
-ppo.normalisation_avantages = "groupe" ; recompense.err_relatif.
+Par tranches : un lancement s'arrête après --minutes (60 au plus) avec un point de reprise ;
+--resume repart de ce point. Fin à budget.iterations itérations ou budget.minutes_entrainement
+minutes cumulées. Le PID est écrit dans results/v3/train.pid.
+
+Lancer avec : uv run python src/train.py [--resume] [--minutes 55] [--dossier results/v3/ppo] [--graine 0]
 """
 
 import parallel  # noqa: F401  (un seul fil BLAS, avant numpy)
@@ -27,10 +33,12 @@ from pathlib import Path
 
 import numpy as np
 
-import env
+import baselines
+from config import ROOT, load_config, results_dir
 from generator import generate_assembly
-from graph import FEATURES, U_FEATURES, build_graph, u_features
+from graph import FEATURES, build_graph
 from mesh import level_sizes
+from oracle import Evaluator
 
 if __name__ != "__mp_main__":   # les processus de calcul (spawn) n'ont pas besoin de torch
     import torch
@@ -38,72 +46,29 @@ if __name__ != "__mp_main__":   # les processus de calcul (spawn) n'ont pas beso
     import ppo
     from policy import make_policy
 
-ROOT = Path(__file__).resolve().parents[1]
-RESULTS = ROOT / "results"
-CACHE_DIR = RESULTS / "cache" / "fine"
-CHECKPOINT = RESULTS / "checkpoint.pt"
-MODEL = RESULTS / "model.pt"
-LOG = RESULTS / "train_log.csv"
-LOG_EVAL = RESULTS / "train_eval.csv"
-SUMMARY = RESULTS / "train_summary.json"
-L = len(level_sizes())   # nombre de niveaux de maillage (config/v3.json)
-COLUMNS = (["iter", "relance", "r_moy", "tps", "err", "seuil", "entropie"] + [f"frac_{lv}" for lv in range(L)]
-           + ["nouvelles_resolutions", "duree_s", "minutes_cumulees", "lr", "coef_entropie"])
-N_SUIVI = 50        # assemblages d'entraînement pour le signal d'apprentissage
-EVAL_EVERY = 50     # itérations entre deux mesures de la politique déterministe
-SAVE_EVERY = 25     # itérations entre deux points de reprise
-N_ALEATOIRE = 16    # tirages de la politique aléatoire par assemblage de suivi
-
-
-def set_output(cfg):
-    """Fichiers de sortie dans cfg["dossier_resultats"] (results/ par défaut)."""
-    global RESULTS, CHECKPOINT, MODEL, LOG, LOG_EVAL, SUMMARY
-    RESULTS = ROOT / cfg.get("dossier_resultats", "results")
-    CHECKPOINT, MODEL = RESULTS / "checkpoint.pt", RESULTS / "model.pt"
-    LOG, LOG_EVAL, SUMMARY = RESULTS / "train_log.csv", RESULTS / "train_eval.csv", RESULTS / "train_summary.json"
-
-
-def in_features(cfg):
-    return FEATURES + (U_FEATURES if cfg.get("entrees") == "plus_U" else [])
-
-
-def graph_with_inputs(assembly, cfg, u_cache=None):
-    """(A, X) avec, si cfg["entrees"] == "plus_U", les grandeurs de la résolution tout U."""
-    A, X = build_graph(assembly)
-    if cfg.get("entrees") == "plus_U":
-        U = u_cache[assembly.seed] if u_cache is not None and assembly.seed in u_cache else u_features(assembly)
-        X = np.hstack([X, U])
-    return A, X
-
-
-def u_features_cached(assemblies):
-    """Grandeurs tout U des assemblages d'entraînement, gardées sur disque (une résolution chacun)."""
-    import pickle
-    path = ROOT / "results" / "cache" / "u_features_train.pkl"
-    cache = pickle.loads(path.read_bytes()) if path.exists() else {}
-    missing = [a for a in assemblies if a.seed not in cache]
-    for a in missing:
-        cache[a.seed] = u_features(a)
-    if missing:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(pickle.dumps(cache))
-    return cache
+N_SUIVI = 50          # assemblages d'entraînement suivis (graines 0 à 49)
+EVAL_EVERY = 100      # itérations entre deux mesures de la politique déterministe
+SAVE_EVERY = 25       # itérations entre deux points de reprise
+N_RANDOM_SUIVI = 16   # tirages de la politique aléatoire par assemblage de suivi (bilan final)
+COLLAPSE_FRAC, COLLAPSE_ITERS, COLLAPSE_ORACLE = 0.01, 500, 0.05
+NO_LEARNING_AT = 1500
 
 
 class Data:
     """Jeu d'entraînement fixe : assemblages, graphes en tenseurs, statistiques de normalisation."""
 
-    def __init__(self, cfg):
-        n_range = tuple(cfg["n_range"])
-        seeds = range(*cfg["graines"]["entrainement"])
-        self.assemblies = [generate_assembly(n_range, s) for s in seeds]
-        u_cache = u_features_cached(self.assemblies) if cfg.get("entrees") == "plus_U" else None
-        graphs = [graph_with_inputs(a, cfg, u_cache) for a in self.assemblies]
+    def __init__(self, cfg, adjacency: bool = True):
+        self.assemblies = [generate_assembly(s, cfg["generateur"]) for s in range(*cfg["graines"]["entrainement"])]
+        graphs = [build_graph(a) for a in self.assemblies]
+        if not adjacency:
+            graphs = [(np.zeros_like(A), X) for A, X in graphs]
         self.A = [torch.tensor(A, dtype=torch.float32) for A, _ in graphs]
         self.X = [torch.tensor(X, dtype=torch.float32) for _, X in graphs]
         X_all = np.vstack([X for _, X in graphs])
         self.x_mean, self.x_std = X_all.mean(0), X_all.std(0)
-        self.a_scale = 1.0 / np.concatenate([A[A > 0] for A, _ in graphs]).mean()
+        pos = np.concatenate([A[A > 0] for A, _ in graphs])
+        self.a_scale = 1.0 / pos.mean() if len(pos) else 1.0
+        self.keys = None
 
     def batch(self, idx):
         """Graphes idx traités ensemble : A diagonale par blocs, X empilé, appartenance (B, n_tot)."""
@@ -123,45 +88,21 @@ def split(acts_row, sizes):
     return out
 
 
-class Rewards:
-    """Termes (tps, err, seuil, Mg) par (graine, action), calculés en parallèle, gardés en cache."""
-
-    def __init__(self, pool, cfg, cache=None):
-        self.pool, self.cfg = pool, cfg
-        self.cache = cache if cache is not None else {}
-
-    def fill(self, pairs):
-        """pairs : liste de (assemblage, action). Calcule ce qui manque au cache, une tâche par
-        assemblage. Renvoie le nombre de résolutions faites."""
-        todo = {}
-        for asm, a in pairs:
-            if (asm.seed, a) not in self.cache:
-                todo.setdefault(asm.seed, (asm, set()))[1].add(a)
-        tasks = [(asm, sorted(acts), str(CACHE_DIR)) for asm, acts in todo.values()]
-        for (asm, acts, _), res in zip(tasks, self.pool.map(env.components_task, tasks, chunksize=1)):
-            self.cache.update(zip([(asm.seed, a) for a in acts], res))
-        return sum(len(t[1]) for t in tasks)
-
-    def r(self, seed, action):
-        tps, err, seuil, _, dT_f = self.cache[(seed, action)]
-        return env.combine(tps, err, seuil, self.cfg, dT_f)
-
-
-def mean_reward(rewards, data, idx, actions):
-    rewards.fill([(data.assemblies[i], a) for i, a in zip(idx, actions)])
-    return float(np.mean([rewards.r(data.assemblies[i].seed, a) for i, a in zip(idx, actions)]))
-
-
 def greedy(policy, data, idx):
-    """Action la plus probable, plaque par plaque (loi produit, F4), et entropie moyenne par plaque."""
+    """Action la plus probable, plaque par plaque, et entropie moyenne par plaque."""
     A, X, _, sizes = data.batch(idx)
     with torch.no_grad():
         logP = policy.log_probs(A, X)
-    entropy = float(-(logP.exp() * logP).sum(0).mean())
-    return split(logP.argmax(0).tolist(), sizes), entropy
+    return split(logP.argmax(0).tolist(), sizes), float(-(logP.exp() * logP).sum(0).mean())
 
 
-def ppo_iteration(policy, opt, data, rewards, idx, p, gen):
+def mean_reward(ev, data, idx, actions, rc):
+    keys = [data.keys[i] for i in idx]
+    ev.ensure(zip(keys, actions))
+    return float(np.mean([ev.rewards(k, [a], rc)[0] for k, a in zip(keys, actions)]))
+
+
+def ppo_iteration(policy, opt, data, ev, idx, p, gen, rc, L):
     """Une itération de PPO ; renvoie les mesures du journal."""
     B, G = len(idx), p["G"]
     A, X, member, sizes = data.batch(idx)
@@ -171,31 +112,30 @@ def ppo_iteration(policy, opt, data, rewards, idx, p, gen):
         logp_old = (logP.gather(0, acts) @ member.T).T                 # (B, G)
         entropy = float(-(logP.exp() * logP).sum(0).mean())
     per_asm = [split(acts[g].tolist(), sizes) for g in range(G)]       # per_asm[g][b]
-    seeds = [data.assemblies[i].seed for i in idx]
-    n_new = rewards.fill([(data.assemblies[i], per_asm[g][b]) for b, i in enumerate(idx) for g in range(G)])
-    terms = np.array([[rewards.cache[(seeds[b], per_asm[g][b])][:3] for g in range(G)] for b in range(B)])
-    dT = np.array([[rewards.cache[(seeds[b], per_asm[g][b])][4] for g in range(G)] for b in range(B)])
-    R = torch.tensor(env.combine(terms[..., 0], terms[..., 1], terms[..., 2], rewards.cfg, dT), dtype=torch.float32)
+    keys = [data.keys[i] for i in idx]
+    n_new = ev.ensure((keys[b], per_asm[g][b]) for b in range(B) for g in range(G))
+    det = [ev.details(keys[b], [per_asm[g][b] for g in range(G)], rc) for b in range(B)]
+    R = torch.tensor(np.array([d["r"] for d in det]), dtype=torch.float32)          # (B, G)
     adv = ppo.advantages(R, eps=p.get("eps_avantages", 1e-8), norm=p.get("normalisation_avantages", "lot"))
 
-    flat_b = torch.arange(B).repeat_interleave(G)
-    flat_g = torch.arange(G).repeat(B)
+    flat_b, flat_g = torch.arange(B).repeat_interleave(G), torch.arange(G).repeat(B)
     for _ in range(p["epochs"]):
         for mb in torch.randperm(B * G, generator=gen).split(p["minibatch"]):
             logP = policy.log_probs(A, X)
             logp = (logP.gather(0, acts) @ member.T).T
-            b, g = flat_b[mb], flat_g[mb]
-            # entropie de la loi jointe pi(. | s) = somme des entropies des plaques, moyenne sur les assemblages
+            # entropie de la loi jointe = somme des entropies des plaques, moyenne sur les assemblages
             ent = (-(logP.exp() * logP).sum(0) @ member.T).mean()
+            b, g = flat_b[mb], flat_g[mb]
             loss = ppo.ppo_loss(logp[b, g], logp_old[b, g], adv[b, g], p["clip"]) - p["entropie"] * ent
             opt.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(policy.parameters(), p["grad_clip"])
             opt.step()
 
-    frac = {f"frac_{lv}": float((acts == lv).float().mean()) for lv in range(L)}
-    return {"r_moy": float(R.mean()), "tps": float(terms[..., 0].mean()), "err": float(terms[..., 1].mean()),
-            "seuil": float(terms[..., 2].mean()), "entropie": entropy, **frac, "nouvelles_resolutions": n_new}
+    mean = lambda f: float(np.mean([d[f] for d in det]))  # noqa: E731
+    return {"r_moy": float(R.mean()), "tps": mean("tps"), "err": mean("err"), "seuil": mean("seuil"),
+            "entropie": entropy, **{f"frac_{lv}": float((acts == lv).float().mean()) for lv in range(L)},
+            "nouvelles_resolutions": n_new}
 
 
 def append_csv(path, columns, row):
@@ -213,138 +153,172 @@ def save(path, obj):
     os.replace(tmp, path)
 
 
-def new_policy(cfg, data, seed):
+def new_policy(cfg, data, seed, L):
     torch.manual_seed(seed)
-    policy = make_policy(len(in_features(cfg)), cfg["K"], cfg["politique"]["cachee"], L)
+    policy = make_policy(len(FEATURES), cfg["K"], cfg["politique"]["cachee"], L)
     policy.set_normalization(data.x_mean, data.x_std, data.a_scale)
     return policy
 
 
-def summary(policy, data, rewards, state, arret):
-    """Signal d'apprentissage : politique déterministe contre politique aléatoire sur N_SUIVI assemblages."""
-    idx = list(range(N_SUIVI))
-    acts, entropy = greedy(policy, data, idx)
-    r_pol = mean_reward(rewards, data, idx, acts)
-    rng = np.random.default_rng(12345)
-    rand_idx = [i for i in idx for _ in range(N_ALEATOIRE)]
-    rand_acts = [tuple(int(v) for v in rng.integers(L, size=len(data.A[i]))) for i in rand_idx]
-    r_rand = mean_reward(rewards, data, rand_idx, rand_acts)
-    return {"iterations": state["iteration"], "minutes": state["minutes"], "arret": arret,
-            "relances": state["relances"], "changements_hyperparametres": state["changements"],
-            "r_politique": r_pol, "r_aleatoire": r_rand, "signal_apprentissage": r_pol > r_rand,
-            "entropie_fin": entropy, "n_assemblages_suivi": N_SUIVI, "tirages_aleatoires_par_assemblage": N_ALEATOIRE,
-            "resolutions_en_cache": len(rewards.cache)}
+def model_record(policy, cfg, L, extra=None):
+    return {"state_dict": policy.state_dict(), "in_dim": len(FEATURES), "K": cfg["K"],
+            "hidden": cfg["politique"]["cachee"], "L": L, "features": FEATURES, **(extra or {})}
+
+
+def calibration_targets(cfg):
+    """Meilleur uniforme et niveaux surveillés (>= 5 % des choix de l'oracle), lus dans T7."""
+    cal = json.loads((results_dir(cfg) / "calibration.json").read_text(encoding="utf-8"))["final"]
+    watched = [lv for lv, u in enumerate(cal["usage_niveaux_oracle"]) if u >= COLLAPSE_ORACLE]
+    return cal["meilleur_uniforme"], watched
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--resume", action="store_true")
-    ap.add_argument("--relance", action="store_true")
-    ap.add_argument("--lr", type=float)
-    ap.add_argument("--entropie", type=float)
     ap.add_argument("--minutes", type=float, default=55.0)
+    ap.add_argument("--dossier", default="results/v3/ppo")
+    ap.add_argument("--graine", type=int, default=0)
+    ap.add_argument("--sans-graphe", action="store_true", help="adjacence nulle (ablation)")
     args = ap.parse_args()
     t0 = time.time()
     torch.set_num_threads(1)
-    RESULTS.mkdir(exist_ok=True)
+    cfg = load_config()
+    out = ROOT / args.dossier
+    out.mkdir(parents=True, exist_ok=True)
+    (results_dir(cfg) / "train.pid").write_text(str(os.getpid()), encoding="utf-8")
+    files = {"checkpoint": out / "checkpoint.pt", "model": out / "model.pt", "log": out / "train_log.csv",
+             "eval": out / "train_eval.csv", "summary": out / "train_summary.json"}
+    L = len(level_sizes(cfg))
+    rc, p, budget = cfg["recompense"], dict(cfg["ppo"]), cfg["budget"]
+    columns = (["iter", "relance", "r_moy", "tps", "err", "seuil", "entropie"] + [f"frac_{lv}" for lv in range(L)]
+               + ["nouvelles_resolutions", "duree_s", "minutes_cumulees", "lr", "coef_entropie"])
+    eval_columns = ["iter", "relance", "r_deterministe", "entropie", "nouvelles_resolutions_moy"] + \
+        [f"frac_{lv}" for lv in range(L)]
+    best_uniform, watched = calibration_targets(cfg)
+    data = Data(cfg, adjacency=not args.sans_graphe)
 
-    cfg = env.load_config()
-    set_output(cfg)
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    p, budget = dict(cfg["ppo"]), cfg["budget"]
-    data = Data(cfg)
-
-    if args.resume or args.relance:
-        state = torch.load(CHECKPOINT, weights_only=False)
-        if state.get("termine") and not args.relance:
+    if args.resume:
+        state = torch.load(files["checkpoint"], weights_only=False)
+        if state.get("termine"):
             print("Entraînement déjà terminé.")
             return
-        p["lr"], p["entropie"] = state["lr"], state["entropie"]
     else:
-        for f in (LOG, LOG_EVAL, SUMMARY, CHECKPOINT):
+        for f in files.values():
             f.unlink(missing_ok=True)
-        state = {"iteration": 0, "minutes": 0.0, "relances": 0, "cache": {},
-                 "changements": list(cfg.get("changements_hyperparametres", [])),
-                 "lr": p["lr"], "entropie": p["entropie"], "termine": False}
+        state = {"iteration": 0, "minutes": 0.0, "relances": 0, "changements": [], "lr": p["lr"],
+                 "entropie": p["entropie"], "termine": False, "sous_1pc": {str(lv): 0 for lv in watched}}
+    p["lr"], p["entropie"] = state["lr"], state["entropie"]
 
-    policy = new_policy(cfg, data, seed=cfg.get("graine", 0) + state["relances"])
-    opt = torch.optim.Adam(policy.parameters(), lr=p["lr"])
-    gen = torch.Generator().manual_seed(1000 + 100 * cfg.get("graine", 0) + state["relances"])
-    rng = np.random.default_rng(2000 + 100 * cfg.get("graine", 0) + state["relances"])
-    if args.relance:
-        if state["relances"] >= 2:
-            raise SystemExit("Au plus deux relances (§4.4).")
-        state["relances"] += 1
-        change = {"relance": state["relances"], "apres_iterations": state["iteration"],
-                  "lr": [p["lr"], args.lr or p["lr"]], "entropie": [p["entropie"], args.entropie or p["entropie"]]}
-        p["lr"], p["entropie"] = args.lr or p["lr"], args.entropie or p["entropie"]
-        state.update(iteration=0, lr=p["lr"], entropie=p["entropie"], termine=False)
-        state["changements"].append(change)
-        policy = new_policy(cfg, data, seed=cfg.get("graine", 0) + state["relances"])
-        opt = torch.optim.Adam(policy.parameters(), lr=p["lr"])
-        gen = torch.Generator().manual_seed(1000 + 100 * cfg.get("graine", 0) + state["relances"])
-        rng = np.random.default_rng(2000 + 100 * cfg.get("graine", 0) + state["relances"])
-    elif args.resume:
+    def fresh(relances):
+        pol = new_policy(cfg, data, 1000 * args.graine + relances, L)
+        return (pol, torch.optim.Adam(pol.parameters(), lr=p["lr"]),
+                torch.Generator().manual_seed(10_000 + 1000 * args.graine + relances),
+                np.random.default_rng(20_000 + 1000 * args.graine + relances))
+
+    policy, opt, gen, rng = fresh(state["relances"])
+    if args.resume:
         policy.load_state_dict(state["policy"])
         opt.load_state_dict(state["opt"])
         gen.set_state(state["gen"])
         rng.bit_generator.state = state["rng"]
-
     minutes_before = state["minutes"]
+
+    def minutes():
+        return minutes_before + (time.time() - t0) / 60
 
     def checkpoint():
         state.update(policy=policy.state_dict(), opt=opt.state_dict(), gen=gen.get_state(),
-                     rng=rng.bit_generator.state, minutes=minutes_before + (time.time() - t0) / 60)
-        save(CHECKPOINT, state)
-        save(MODEL, {"state_dict": policy.state_dict(), "in_dim": len(in_features(cfg)), "K": cfg["K"],
-                     "hidden": cfg["politique"]["cachee"], "L": L, "features": in_features(cfg),
-                     "entrees": cfg.get("entrees", "base")})
+                     rng=rng.bit_generator.state, minutes=minutes())
+        save(files["checkpoint"], state)
+        save(files["model"], model_record(policy, cfg, L, {"sans_graphe": args.sans_graphe, "graine": args.graine}))
 
     arret = None
     with parallel.make_pool(budget["processus"]) as pool:
-        rewards = Rewards(pool, cfg, state["cache"])
-        state["cache"] = rewards.cache
+        ev = Evaluator(cfg, pool, persist=False)
+        data.keys = ev.add(data.assemblies)
+        suivi = list(range(N_SUIVI))
+        r_best_uniform = mean_reward(ev, data, suivi, [baselines.uniform_action(data.assemblies[i], best_uniform)
+                                                        for i in suivi], rc)
+        print(f"meilleur uniforme (niveau {best_uniform}) sur le suivi : r = {r_best_uniform:.4f} ; "
+              f"niveaux surveillés {watched}", flush=True)
+        recent = []                       # lignes du journal depuis la dernière mesure
         while True:
-            minutes = minutes_before + (time.time() - t0) / 60
             if state["iteration"] >= budget["iterations"]:
                 arret = "fin"
                 break
-            if minutes >= budget["minutes_entrainement"]:
+            if minutes() >= budget["minutes_entrainement"]:
                 arret = "budget"
                 break
-            if (time.time() - t0) / 60 >= args.minutes:
+            if (time.time() - t0) / 60 >= min(args.minutes, budget["tranche_minutes"]):
                 break
             t_it = time.time()
             idx = rng.choice(len(data.A), size=p["B"], replace=False)
-            row = ppo_iteration(policy, opt, data, rewards, idx, p, gen)
+            row = ppo_iteration(policy, opt, data, ev, idx, p, gen, rc, L)
             state["iteration"] += 1
             row.update(iter=state["iteration"], relance=state["relances"], duree_s=time.time() - t_it,
-                       minutes_cumulees=minutes_before + (time.time() - t0) / 60, lr=p["lr"],
-                       coef_entropie=p["entropie"])
-            append_csv(LOG, COLUMNS, row)
+                       minutes_cumulees=minutes(), lr=p["lr"], coef_entropie=p["entropie"])
+            append_csv(files["log"], columns, row)
+            recent.append(row)
+            for lv in watched:
+                c = state["sous_1pc"]
+                c[str(lv)] = c[str(lv)] + 1 if row[f"frac_{lv}"] < COLLAPSE_FRAC else 0
+
+            relaunch = None
             if state["iteration"] % EVAL_EVERY == 0 or state["iteration"] == 1:
-                acts, ent = greedy(policy, data, range(N_SUIVI))
-                r_det = mean_reward(rewards, data, range(N_SUIVI), acts)
-                append_csv(LOG_EVAL, ["iter", "relance", "r_deterministe", "entropie"],
+                acts, ent = greedy(policy, data, suivi)
+                r_det = mean_reward(ev, data, suivi, acts, rc)
+                avg = {f: float(np.mean([r[f] for r in recent])) for f in
+                       ["nouvelles_resolutions"] + [f"frac_{lv}" for lv in range(L)]}
+                append_csv(files["eval"], eval_columns,
                            {"iter": state["iteration"], "relance": state["relances"], "r_deterministe": r_det,
-                            "entropie": ent})
-                print(f"it {state['iteration']:5d} | r {row['r_moy']:.3f} | r_det(50) {r_det:.3f} | "
-                      f"tps {row['tps']:.3f} err {row['err']:.3f} seuil {row['seuil']:.3f} | H {row['entropie']:.3f} | "
-                      f"niveaux {'/'.join(f'{row[f"frac_{lv}"]:.2f}' for lv in range(L))} | "
-                      f"{row['duree_s']:.1f} s | {row['minutes_cumulees']:.1f} min | cache {len(rewards.cache)}",
-                      flush=True)
+                            "entropie": ent, "nouvelles_resolutions_moy": avg["nouvelles_resolutions"],
+                            **{f"frac_{lv}": avg[f"frac_{lv}"] for lv in range(L)}})
+                print(f"it {state['iteration']:5d} | r {row['r_moy']:.4f} | r_det(50) {r_det:.4f} "
+                      f"(unif {r_best_uniform:.4f}) | tps {row['tps']:.4f} err {row['err']:.4f} "
+                      f"seuil {row['seuil']:.4f} | H {ent:.3f} | niveaux "
+                      f"{'/'.join(f'{avg[f"frac_{lv}"]:.2f}' for lv in range(L))} | "
+                      f"nouvelles {avg['nouvelles_resolutions']:.0f} | {row['duree_s']:.1f} s | "
+                      f"{row['minutes_cumulees']:.1f} min", flush=True)
+                recent = []
+                # une seule fois : la relance passe lr à 1e-3, la refaire ne changerait rien (ND11)
+                if state["iteration"] == NO_LEARNING_AT and r_det <= r_best_uniform and p["lr"] != 1e-3:
+                    relaunch = ("pas d'apprentissage", {"lr": 1e-3})
+            collapsed = [lv for lv in watched if state["sous_1pc"][str(lv)] >= COLLAPSE_ITERS]
+            if collapsed and relaunch is None:
+                relaunch = (f"effondrement des niveaux {collapsed}", {"entropie": 2 * p["entropie"]})
+            if relaunch is not None and state["relances"] < 2:
+                reason, change = relaunch
+                state["relances"] += 1
+                state["changements"].append({"relance": state["relances"], "raison": reason,
+                                             "apres_iterations": state["iteration"], "minutes": minutes(),
+                                             "avant": {"lr": p["lr"], "entropie": p["entropie"]}, "apres": change})
+                p.update(change)
+                state.update(iteration=0, lr=p["lr"], entropie=p["entropie"],
+                             sous_1pc={str(lv): 0 for lv in watched})
+                policy, opt, gen, rng = fresh(state["relances"])
+                print(f"RELANCE {state['relances']} : {reason} -> {change}", flush=True)
+                checkpoint()
+                continue
             if state["iteration"] % SAVE_EVERY == 0:
                 checkpoint()
 
         if arret is not None:
             state["termine"] = True
             checkpoint()
-            s = summary(policy, data, rewards, state, arret)
-            state["minutes"] = minutes_before + (time.time() - t0) / 60
-            s["minutes"] = state["minutes"]
-            save(CHECKPOINT, state)
-            SUMMARY.write_text(json.dumps(s, indent=2), encoding="utf-8")
-            print("Terminé :", json.dumps(s, indent=2), flush=True)
+            acts, ent = greedy(policy, data, suivi)
+            r_pol = mean_reward(ev, data, suivi, acts, rc)
+            rand_idx = [i for i in suivi for _ in range(N_RANDOM_SUIVI)]
+            rand_acts = [a for i in suivi for a in baselines.random_actions(data.assemblies[i], L, N_RANDOM_SUIVI)]
+            r_rand = mean_reward(ev, data, rand_idx, rand_acts, rc)
+            summary = {"iterations": state["iteration"], "minutes": minutes(), "arret": arret,
+                       "relances": state["relances"], "changements": state["changements"],
+                       "r_politique_suivi": r_pol, "r_aleatoire_suivi": r_rand, "r_meilleur_uniforme_suivi": r_best_uniform,
+                       "meilleur_que_aleatoire": r_pol > r_rand, "meilleur_que_uniforme": r_pol > r_best_uniform,
+                       "entropie_fin": ent, "n_suivi": N_SUIVI, "tirages_aleatoires_par_assemblage": N_RANDOM_SUIVI,
+                       "G": p["G"], "lr": p["lr"], "entropie": p["entropie"], "graine": args.graine,
+                       "sans_graphe": args.sans_graphe}
+            files["summary"].write_text(json.dumps(summary, indent=2), encoding="utf-8")
+            print("Terminé :", json.dumps(summary, indent=2), flush=True)
         else:
             checkpoint()
             print(f"Tranche finie à l'itération {state['iteration']} ({state['minutes']:.1f} min cumulées) : "
