@@ -3,7 +3,15 @@
 Branche `reparation-gnn` ; plan : `docs/plan_reparation_gnn.md`. Configuration physique v3 gelée,
 inchangée (`config/v3.json`, empreinte `bde915c09e`) ; le jeu de test n'a servi à aucun choix.
 
-**En bref.** *(à compléter avec le test)*
+**En bref.** La GNN de la v3 n'apprenait pas parce qu'elle était morte : 11 couches tanh sans
+connexion résiduelle, une couche saturée à 100 %, un gradient nul sur les premières couches, une
+sortie qui ne dépendait pas des composants. Avec un réseau résiduel à 3 couches, pré-entraîné sur un
+professeur « un pas » (le meilleur changement de chaque plaque depuis « tout à 2 mm », ~46 résolutions
+par assemblage) puis réglé par PPO, la politique **prend 61 % de la marge sur le test** (oracle 100 %,
+meilleur uniforme 0 %, ancienne GNN −86 %) et **bat H1 et H2** (+0,04 en r, z ≈ 2,7, sur 85
+assemblages sur 100), sans aucune résolution et sans dépassement manqué. Le pré-entraînement seul
+donne 41 % (au niveau de H1 et H2) ; **PPO ajoute +0,030 ± 0,008** (z = 3,6). Le graphe n'apporte
+rien de mesurable au professeur seul. *(PPO de zéro avec le réseau réparé : section 5.)*
 
 ## 1. Pourquoi la GNN v3 n'apprenait pas
 
@@ -119,7 +127,62 @@ bonus de la v3.
 
 ## 6. Résultats sur le test (T8)
 
-*(à compléter)*
+100 assemblages de test (graines [600000, 600100)), jamais utilisés pour un choix ; oracle : départs
+uniformes 1, 2, 3 et l'action de chaque GNN évaluée (ND09), ~1 750 résolutions par assemblage.
+`src/evaluate.py` (`results/v3/eval_reparation_sans_t7.json`, figures `figures/v3/reparation/`) ;
+tableaux : `scripts/tableaux_reparation.py`.
+
+| méthode | r | part de la marge | Tps | Err [K] | Seuil | dépassements manqués | verdict juste | niveaux 0/1/2/3/4 |
+|---|---|---|---|---|---|---|---|---|
+| oracle | −0,099 | 100 % | 0,048 | 0,119 | 0,001 | 0 % | 100 % | 4 / 18 / 29 / 29 / 20 % |
+| **GNN professeur + PPO (réglage fin)** | **−0,156** | **61 %** | 0,049 | 0,112 | 0,003 | 0 % | 100 % | 4 / 19 / 35 / 30 / 12 % |
+| **GNN professeur** | −0,186 | 41 % | 0,049 | 0,169 | 0,003 | 1 % | 99 % | 6 / 9 / 35 / 31 / 18 % |
+| GNN professeur, sans graphe | −0,190 | 38 % | 0,037 | 0,159 | 0,004 | 0 % | 100 % | 4 / 9 / 48 / 27 / 11 % |
+| H1 | −0,193 | 36 % | 0,063 | 0,109 | 0,003 | 1 % | 100 % | 0 / 39 / 36 / 24 / 0 % |
+| H2 | −0,195 | 35 % | 0,057 | 0,112 | 0,004 | 1 % | 100 % | 0 / 31 / 69 / 0 / 0 % |
+| GNN imitation de H1 | −0,193 | 36 % | 0,063 | 0,109 | 0,003 | 1 % | 100 % | 0 / 39 / 36 / 24 / 0 % |
+| meilleur uniforme (2 mm) | −0,246 | 0 % | 0,144 | 0,062 | 0,003 | 0 % | 100 % | tout au niveau 1 |
+| ancienne GNN PPO (v3) | −0,373 | −86 % | 0,025 | 0,190 | 0,010 | 3 % | 97 % | tout au niveau 2 |
+| aléatoire (16 tirages) | −0,810 | −382 % | 0,165 | 0,489 | 0,018 | 5 % | 96 % | 20 % chacun |
+
+**Écarts appariés** (moyenne sur les 100 assemblages ± erreur type ; assemblages où la première
+méthode fait mieux / moins bien) :
+
+| | écart de r | z | mieux / moins bien |
+|---|---|---|---|
+| GNN professeur + PPO − meilleur uniforme | +0,091 ± 0,014 | 6,3 | 96 / 4 |
+| GNN professeur + PPO − H1 | +0,037 ± 0,015 | 2,6 | 85 / 15 |
+| GNN professeur + PPO − H2 | +0,039 ± 0,015 | 2,7 | 85 / 15 |
+| **GNN professeur + PPO − GNN professeur** | **+0,030 ± 0,008** | **3,6** | 64 / 28 |
+| GNN professeur − meilleur uniforme | +0,060 ± 0,015 | 4,0 | 83 / 17 |
+| GNN professeur − H1 | +0,007 ± 0,015 | 0,5 | 64 / 36 |
+| GNN professeur − H2 | +0,009 ± 0,015 | 0,6 | 58 / 42 |
+| GNN professeur − sans graphe | +0,004 ± 0,018 | 0,2 | 52 / 48 |
+| GNN professeur + PPO − ancienne GNN PPO | +0,217 ± 0,044 | 4,9 | 91 / 9 |
+
+**Par n** (part de la marge) :
+
+| n | assemblages | professeur + PPO | professeur | sans graphe | H1 | H2 |
+|---|---|---|---|---|---|---|
+| 10 | 35 | 52 % | 31 % | 27 % | 33 % | 37 % |
+| 11 | 34 | 65 % | 44 % | 36 % | 31 % | 25 % |
+| 12 | 31 | 67 % | 47 % | 55 % | 46 % | 46 % |
+
+Lecture :
+- **La GNN réglée par PPO prend 61 % de la marge** et bat nettement H1 et H2 (+0,04, z ≈ 2,7,
+  85 assemblages sur 100), sans résolution, sans dépassement manqué et avec un verdict juste
+  partout. Elle n'égale l'action de l'oracle sur aucun assemblage, mais en reproduit 57 % des
+  niveaux de plaque.
+- **PPO apporte une vraie part du gain** : +0,030 ± 0,008 sur le professeur seul (41 % → 61 %), alors
+  que la politique de départ était la même ; PPO garde la même résolution (Tps 0,049) mais réduit
+  l'erreur (Err 0,169 → 0,112 K) en mettant plus de 2 mm et moins de « un nœud » (niveaux 1 et 4).
+- Le professeur seul fait aussi bien que H1 et H2 (+0,01, non significatif), en dessous des 53 % de
+  la calibration (50 assemblages, bruité).
+- **Le graphe n'apporte rien de mesurable au professeur** sur le test (+0,004 ± 0,018). Avec ces 24
+  entrées (dont des grandeurs globales copiées dans chaque sommet), l'information des voisines
+  compte peu pour imiter un professeur qui évalue chaque plaque les autres fixées ; on ne l'a pas
+  mesuré pour la politique PPO.
+- L'imitation de H1 reproduit H1 exactement (test d'architecture, pas une méthode).
 
 ## 7. Écarts au plan
 
