@@ -36,25 +36,212 @@
   nav { font-size:14px; color:var(--mute); margin-bottom:8px; }
   nav a { color:var(--mute); margin-right:12px; }
   footer { color:var(--mute); font-size:13px; margin-top:50px; }
+  h3 { font-size:17px; margin:0 0 6px; }
+  .lead { font-size:17px; max-width:72ch; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:18px; margin:18px 0; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px; display:flex; flex-direction:column; }
+  .card img { width:100%; height:auto; border-radius:4px; margin:8px 0; }
+  .card p { font-size:14px; margin:4px 0; }
+  .card .res { margin-top:auto; padding-top:8px; font-size:14px; font-variant-numeric:tabular-nums; }
+  .who { font-size:12px; color:var(--mute); text-transform:uppercase; letter-spacing:.04em; }
+  .card.soon { border:2px dashed var(--line); background:#fafbfc; }
+  .soon-box { flex:1; min-height:220px; display:flex; align-items:center; justify-content:center; text-align:center;
+              color:var(--mute); font-size:14px; border-radius:4px; background:#f3f4f6; margin:8px 0; padding:12px; }
+  .fig img { width:100%; height:auto; display:block; }
+  .key { background:#fff; border-left:3px solid #257de0; padding:10px 14px; max-width:72ch; margin:14px 0; }
+  .levels { display:flex; gap:12px; flex-wrap:wrap; font-size:13px; color:var(--mute); margin:6px 0; }
+  .sq { display:inline-block; width:12px; height:12px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .seg button { border:0; background:#fff; padding:4px 12px; cursor:pointer; }
+  .seg button[aria-pressed="true"] { background:#1d2330; color:#fff; }
+  #tip { position:fixed; pointer-events:none; background:#fff; border:1px solid var(--line); border-radius:6px;
+         padding:8px 10px; font-size:13px; box-shadow:0 4px 14px rgba(0,0,0,.08); display:none; max-width:280px; z-index:10; }
+  details.v2 { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 16px; margin:18px 0; }
+  details.v2 > summary { cursor:pointer; font-weight:600; }
 </style>
 </head>
 <body>
 <main>
-  <nav><a href="#probleme">Problème</a><a href="#env">Environnement</a><a href="#bases">Bases de comparaison</a>
-       <a href="#rl">Politique apprise</a><a href="#verif">Vérifications</a></nav>
+  <nav><a href="#probleme">Problème</a><a href="#formulation">Formulation</a><a href="#methodes">Méthodes</a>
+       <a href="#resultats">Résultats</a><a href="#conclusion">Conclusion</a><a href="#v2">Première version</a><a href="#verif">Vérifications</a></nav>
   <h1>Quel maillage pour chaque pièce ?</h1>
   <p class="sub">IFT 6162 · Automne 2026 · Farès Haddar, Sofiane Moumni, Karamba Touré</p>
 
   <!-- 1. PROBLÈME ------------------------------------------------------- -->
   <h2 id="probleme">Le problème</h2>
-  <p>Avant de simuler un assemblage thermique, un ingénieur choisit pour chaque pièce un niveau
-  de détail : maillage fin, maillage grossier, ou un seul nœud (température uniforme). Ce choix d'idéalisation
-  se fait encore surtout à la main. On cherche une politique qui le fait automatiquement, avec le solveur
-  éléments finis comme vérificateur : un bon choix donne la température maximale de chaque pièce
-  presque aussi bien que le maillage fin, pour une fraction du coût.</p>
-  <p class="todo">À compléter : formulation (état observé, action, récompense, horizon) et résultat principal en une phrase.</p>
+  <p class="lead">Avant de simuler un assemblage thermique, un ingénieur choisit pour chaque pièce un niveau
+  de détail du maillage. Un maillage fin partout donne la bonne température mais coûte cher ; un maillage
+  grossier coûte peu mais peut rater un point chaud. On cherche une politique qui fait ce choix
+  automatiquement, pièce par pièce, avec le solveur éléments finis comme juge.</p>
+  <p>Dans la version finale du problème (v3), chaque assemblage tient dans un carré de 100 × 100 mm et
+  contient :</p>
+  <ul>
+    <li><b>10 à 12 plaques</b>, chacune d'un matériau (plastiques, FR-4, acier, laiton, aluminium, cuivre…)
+        et d'une épaisseur ;</li>
+    <li><b>plusieurs sources de chaleur</b> : 2 à 8 composants électroniques de 2 à 10 mm, de 0,05 à 3 W,
+        posés sur des plaques non isolantes. Chaque composant a sa propre <b>température critique</b>
+        T<sub>crit</sub>, entre 15 et 40 K au-dessus de l'air ;</li>
+    <li>un <b>écoulement d'air</b> de direction aléatoire : l'échange de chaleur faiblit le long de
+        l'écoulement, h(s) = h<sub>0</sub> (1 + s/s<sub>0</sub>)<sup>−1/2</sup>, donc les plaques en aval
+        refroidissent moins bien.</li>
+  </ul>
+  <div class="fig">
+    <p class="panel-title">Un assemblage de test : plaques, composants et écoulement (à gauche), échauffement calculé
+    avec le maillage le plus fin (à droite). Un composant encadré en rouge dépasse sa température critique.</p>
+    <img src="img/probleme.png" alt="Assemblage de 10 plaques avec 8 composants et le champ de température fin">
+  </div>
+  <p>La première version (v2 : une plaque entière comme seule source de chaleur, 3 niveaux) était trop
+  simple : un maillage grossier partout était déjà presque optimal. Elle reste visible en
+  <a href="#v2">annexe</a>.</p>
 
-  <!-- ANIMATION DU GÉNÉRATEUR ---------------------------------------- -->
+  <!-- 2. FORMULATION ----------------------------------------------------- -->
+  <h2 id="formulation">Formulation</h2>
+  <table>
+    <tr><th>Élément</th><th>Dans le projet</th></tr>
+    <tr><td>Observation</td><td>l'assemblage : géométrie, matériaux, composants (puissance, T<sub>crit</sub>), écoulement</td></tr>
+    <tr><td>Action</td><td>un niveau par plaque parmi 5 : 1 mm, 2 mm, 4 mm, 8 mm, un seul nœud ;
+        5<sup>10</sup> à 5<sup>12</sup> choix (10 à 244 millions)</td></tr>
+    <tr><td>Horizon</td><td>une seule décision, puis une seule résolution : un bandit contextuel</td></tr>
+    <tr><td>Récompense</td><td>r = −(α Tps + β Err + γ Seuil), avec α = 1, β = 10, γ = 30</td></tr>
+  </table>
+  <ul>
+    <li><b>Tps</b> = (N / N<sub>fin</sub>)<sup>3/2</sup> : le coût de calcul (N = nombre de nœuds). Tout à 1 mm donne r = −1.</li>
+    <li><b>Err</b> : l'erreur moyenne sur la température, plaque par plaque, rapportée à l'échauffement maximal.</li>
+    <li><b>Seuil</b> : l'erreur sur le verdict « ce composant dépasse-t-il T<sub>crit</sub> ? », adoucie par une sigmoïde.</li>
+  </ul>
+  <p>Plus r est proche de 0, mieux c'est. Deux repères : le <b>meilleur maillage uniforme</b> (tout à 2 mm) et
+  l'<b>oracle</b>, une recherche plaque par plaque qui retrouve l'optimum exact quand on peut le calculer, mais
+  qui demande 1 000 à 2 000 résolutions par assemblage avec la solution fine. On note la <b>part de la marge</b>
+  d'une méthode : 0 % = pas mieux que tout à 2 mm, 100 % = aussi bien que l'oracle.</p>
+
+  <!-- 3. MÉTHODES -------------------------------------------------------- -->
+  <h2 id="methodes">Les méthodes</h2>
+  <p>Toutes les cartes montrent le choix de chaque méthode sur <b>le même assemblage</b> (celui de la figure
+  du haut), avec sa récompense r.</p>
+  <div class="levels">
+    <span><span class="sq" style="background:#0e3d7e"></span>1 mm</span>
+    <span><span class="sq" style="background:#1757ac"></span>2 mm</span>
+    <span><span class="sq" style="background:#257de0"></span>4 mm</span>
+    <span><span class="sq" style="background:#519ced"></span>8 mm</span>
+    <span><span class="sq" style="background:#84b9f3"></span>un nœud</span>
+    <span><span class="sq" style="border:2px solid #ec4647"></span>composant</span>
+  </div>
+  <div class="cards">
+    <div class="card">
+      <span class="who">Référence</span>
+      <h3>Oracle</h3>
+      <p>Part d'actions uniformes et change, une plaque à la fois, le niveau qui améliore le plus r. Il a besoin
+      de la solution fine : c'est une borne, pas une méthode utilisable.</p>
+      <img src="img/choix_oracle.png" alt="Choix de l'oracle sur l'assemblage d'exemple">
+      <p class="res">Test : r = −0,100 · 100 % de la marge</p>
+    </div>
+    <div class="card">
+      <span class="who">Karamba · règle écrite à la main</span>
+      <h3>Heuristique</h3>
+      <p>Plaque à composant → 2 mm ; voisine d'une plaque à composant → 4 mm ; très bon conducteur → un nœud ;
+      sinon 8 mm. Fares en a tiré deux familles réglées sur des assemblages de calibration : H1 (même idée) et
+      H2 (une résolution très grossière d'abord).</p>
+      <img src="img/choix_heuristique.png" alt="Choix de l'heuristique sur l'assemblage d'exemple">
+      <p class="res">Test : r = −0,197 · 34 % de la marge (H1 36 %, H2 35 %)</p>
+    </div>
+    <div class="card">
+      <span class="who">Farès · apprentissage par renforcement</span>
+      <h3>GNN + PPO</h3>
+      <p>Un réseau de graphe fait circuler l'information entre plaques voisines (11 couches), puis donne une loi
+      sur les niveaux de chaque plaque. Entraîné par PPO pendant 145 min, il n'a pas appris à distinguer les
+      plaques : il met 4 mm partout. Une variante par imitation de l'oracle n'a pas mieux appris.</p>
+      <img src="img/choix_gnn_ppo.png" alt="Choix de la GNN sur l'assemblage d'exemple">
+      <p class="res">Test : r = −0,373 · −86 % de la marge</p>
+    </div>
+    <div class="card">
+      <span class="who">Karamba · apprentissage par renforcement</span>
+      <h3>MLP par plaque + PPO</h3>
+      <p>Le même petit réseau (6 405 paramètres, 29 → 64 → 64 → 5) traite chaque plaque séparément, à partir de
+      29 caractéristiques calculées sans résolution : la plaque, ses composants, son refroidissement, et 5
+      caractéristiques de voisinage. Entraîné par PPO avec les mêmes réglages que la GNN, en 20 min.</p>
+      <img src="img/choix_mlp_graine_1.png" alt="Choix du MLP sur l'assemblage d'exemple">
+      <p class="res">Test : r = −0,177 · 47 % de la marge · meilleur que l'heuristique sur 81 assemblages sur 100</p>
+    </div>
+    <div class="card">
+      <span class="who">Sofiane · recherche sans apprentissage</span>
+      <h3>Planificateur glouton « honnête »</h3>
+      <p>Part de tout à 8 mm et raffine, une plaque à la fois, celle qui rapporte le plus. Il n'a jamais la
+      solution fine : il estime l'erreur en comparant deux résolutions successives. Chaque essai coûte une
+      résolution, et on peut limiter leur nombre (budget).</p>
+      <img src="img/choix_planificateur.png" alt="Choix du planificateur sans budget sur l'assemblage d'exemple">
+      <p class="res">Test, sans budget : r = −0,126 · 82 % de la marge, mais environ 100 résolutions (8,6 s) par
+      assemblage · avec 20 résolutions : r = −0,258</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:28px">Comment le MLP apprend</h3>
+  <p>À chaque itération, le MLP tire 8 choix de maillage pour chacun de 16 assemblages d'entraînement. On résout
+  les 128 choix, puis on compare chaque choix aux 7 autres du même assemblage : ceux qui font mieux que la
+  moyenne deviennent plus probables. En 50 itérations (2 minutes), il dépasse déjà le meilleur maillage
+  uniforme.</p>
+  <div class="fig">
+    <p class="panel-title">Récompense du choix déterministe pendant l'entraînement (50 assemblages de suivi)</p>
+    <img src="img/entrainement.png" alt="Courbes d'entraînement des trois MLP">
+  </div>
+
+  <!-- 4. RÉSULTATS ------------------------------------------------------- -->
+  <h2 id="resultats">Résultats sur 100 assemblages de test</h2>
+  <p>Les 100 assemblages de test n'ont servi à aucun choix. Les règles H1 et H2 et le meilleur uniforme sont
+  réglés sur 50 autres assemblages. Survolez une barre pour le détail.</p>
+  <div class="fig">
+    <div class="controls">
+      <span class="seg" role="group" aria-label="Affichage">
+        <button id="modeTotal" aria-pressed="true">Pénalité totale</button>
+        <button id="modeTermes" aria-pressed="false">Par terme</button>
+      </span>
+      <span id="resLegend" class="legend"></span>
+    </div>
+    <svg id="resChart" viewBox="0 0 900 380" width="100%" role="img"
+         aria-label="Pénalité moyenne de chaque méthode sur les 100 assemblages de test"></svg>
+    <table id="resTab" style="margin-top:12px"></table>
+  </div>
+  <p style="font-size:14px;color:var(--mute)">Pour le planificateur, la barre donne la récompense de son choix
+  final seul. Le prix de sa recherche n'y est pas compté : sans budget, la somme de ses résolutions coûte en
+  médiane 4 fois le maillage fin (Tps cumulé 4,0), soit 8,6 s contre 0,66 s.</p>
+  <div class="key">Le gain du MLP vient surtout du <b>temps de calcul</b> : il met des maillages plus grossiers là
+  où cela ne coûte rien en précision, à fiabilité égale sur le verdict. L'écart restant avec l'oracle est
+  presque entièrement dans le <b>terme de seuil</b>. Le planificateur de Sofiane, qui voit les températures de
+  ses propres résolutions, réduit justement ce terme (0,029 contre 0,106 pour le MLP), mais au prix d'une
+  centaine de résolutions par assemblage.</div>
+  <div class="fig">
+    <p class="panel-title">MLP contre heuristique, assemblage par assemblage</p>
+    <img src="img/apparie.png" alt="Nuage de points et histogramme des écarts entre le MLP et l'heuristique">
+  </div>
+  <p>Sur 50 assemblages plus grands (13 à 15 plaques, jamais vus à l'entraînement), le MLP reste devant :
+  r = −0,129, contre −0,143 pour H2 et −0,162 pour l'heuristique.</p>
+
+  <!-- 5. CONCLUSION ------------------------------------------------------ -->
+  <h2 id="conclusion">Conclusion</h2>
+  <ul>
+    <li><b>Le problème laisse une vraie place à une politique.</b> L'oracle fait 60 % mieux que le meilleur
+        maillage uniforme, et les règles écrites à la main n'en prennent qu'un tiers.</li>
+    <li><b>Un petit MLP par plaque, entraîné par PPO, bat toutes les règles</b> sans aucune résolution avant de
+        décider : 47 % de la marge, et il garde son avance sur des assemblages plus grands.</li>
+    <li><b>Chercher marche, mais coûte cher.</b> Le planificateur de Sofiane trouve, sans la solution fine, des
+        choix encore meilleurs (82 % de la marge), mais avec une centaine de résolutions : plus cher que le
+        maillage fin lui-même. Limité à 5 ou 20 résolutions, il fait moins bien que tout à 2 mm.</li>
+    <li><b>La GNN n'a pas appris</b> avec le même algorithme et les mêmes réglages que le MLP : elle met 4 mm
+        partout. La représentation (réseau profond contre caractéristiques choisies par plaque) semble avoir
+        compté plus que l'algorithme.</li>
+    <li><b>Il reste de la marge</b> : le terme de seuil. Donner à la politique les températures d'une résolution
+        très grossière, comme le fait H2, ou se servir des choix du planificateur comme exemples à imiter, sont
+        les pistes les plus directes.</li>
+  </ul>
+  <p style="font-size:14px;color:var(--mute)">Note : le planificateur a été réglé par Sofiane (départ 8 mm) avec les
+  poids d'avant la calibration (β = 30, γ = 2). Les chiffres ci-dessus le font tourner sans modification avec
+  la configuration finale (β = 10, γ = 30), sur les mêmes 100 assemblages de test que les autres méthodes.</p>
+
+  <!-- 6. PREMIÈRE VERSION (v2) ------------------------------------------- -->
+  <h2 id="v2">Annexe : la première version du problème (v2)</h2>
+  <p>Ces figures interactives portent sur la version v2 : <b>une seule plaque source</b> et
+  3 niveaux (fin, grossier, un nœud). Elles montrent le générateur et le solveur à l'œuvre.</p>
+  <details class="v2" open>
+    <summary>Le générateur en action (v2)</summary>
   <div class="fig" id="anim">
     <div class="controls">
       <button id="animPlay">⏸ Pause</button>
@@ -83,8 +270,10 @@
     </div>
   </div>
 
-  <!-- 2. ENVIRONNEMENT --------------------------------------------------- -->
-  <h2 id="env">L'environnement : générateur et solveur</h2>
+  </details>
+  <details class="v2">
+    <summary>Explorer un assemblage (v2)</summary>
+  <h3 id="env" style="margin-top:12px">L'environnement : générateur et solveur (v2)</h3>
   <p>Le générateur tire des assemblages de 8 à 12 plaques (matériaux, épaisseurs, une source de chaleur,
   convection). Le solveur résout la conduction stationnaire avec des éléments finis P1, pour n'importe quel choix
   de niveaux. Choisissez un assemblage et un choix de maillage pour voir le maillage, la température et l'erreur
@@ -114,8 +303,10 @@
     </div>
   </div>
 
-  <!-- 3. BASES DE COMPARAISON -------------------------------------------- -->
-  <h2 id="bases">Bases de comparaison</h2>
+  </details>
+  <details class="v2">
+    <summary>Bases de comparaison (v2)</summary>
+  <h3 id="bases" style="margin-top:12px">Bases de comparaison (v2)</h3>
   <p>On compare plusieurs façons de choisir les niveaux, sur <span id="nBench"></span> assemblages tirés au hasard.
   Le coût est le nombre d'inconnues du système résolu ; l'erreur est le plus grand écart sur la température maximale
   d'une pièce, rapporté à l'échauffement de l'assemblage.</p>
@@ -138,33 +329,29 @@
     </div>
     <table id="tab" style="margin-top:12px"></table>
   </div>
-  <p class="todo">À commenter : la règle heuristique (source et voisines fines, bons conducteurs en un nœud)
+  <p>En v2, la règle heuristique (source et voisines fines, bons conducteurs en un nœud)
   coûte 5 fois plus que « tout grossier » et fait une erreur plus grande. Une règle écrite à la main ne suffit pas :
   c'est ce qui motive l'apprentissage.</p>
 
-  <!-- 4. POLITIQUE APPRISE ------------------------------------------------ -->
-  <h2 id="rl">La politique apprise</h2>
-  <p class="todo">À compléter : algorithme (PPO, DQN, imitation d'un planificateur…), observation par pièce,
-  entraînement, évaluation sur assemblages non vus.</p>
-  <div class="placeholder">
-    <p><b>Figure interactive du résultat RL</b></p>
-    <p>Idée : le visiteur règle λ, la politique entraînée pour ce λ choisit les niveaux,</p>
-    <p>et on voit sa place dans le nuage erreur/coût à côté de la règle et de « tout grossier ».</p>
-  </div>
+  </details>
 
-  <!-- 5. VÉRIFICATIONS ----------------------------------------------------- -->
+  <!-- 7. VÉRIFICATIONS ----------------------------------------------------- -->
   <h2 id="verif">Comment on vérifie les chiffres</h2>
   <table>
     <tr><th>Vérification</th><th>Où</th></tr>
     <tr><td>Plaque très conductrice : T uniforme égale au bilan global</td><td><code>tests/test_heat.py</code></td></tr>
-    <tr><td>Bilan d'énergie : puissance injectée = pertes faces + tranche</td><td><code>heat_balance</code></td></tr>
+    <tr><td>Bilan d'énergie : puissance injectée = pertes faces + tranche (à 10<sup>−13</sup> près)</td><td><code>heat_balance</code></td></tr>
+    <tr><td>Composants : la puissance injectée vaut la somme des P<sub>j</sub> pour tout maillage</td><td><code>tests/test_physique_v3.py</code></td></tr>
     <tr><td>Interfaces conformes : les plaques en contact partagent leurs nœuds</td><td><code>check_contacts</code></td></tr>
+    <tr><td>Oracle contre recherche exhaustive (20 assemblages de 5 plaques) : 99,96 % de la marge, optimum exact 19 fois sur 20</td><td><code>scripts/valider_oracle.py</code></td></tr>
+    <tr><td>Évaluation sur assemblages jamais vus : 100 de test, et 50 de 13 à 15 plaques</td><td><code>src/evaluate.py</code>, <code>src/evaluate_mlp.py</code></td></tr>
   </table>
-  <p class="todo">À compléter : convergence en maillage de la référence, cas limite reproduit, évaluation sur assemblages non vus.</p>
 
-  <footer>Code : <a href="https://github.com/hadFares/RL-FEM">github.com/hadFares/RL-FEM</a> ·
-  Toutes les données des figures sont produites par <code>scripts/export_site_data.py</code>.</footer>
+  <footer>Code : <a href="https://github.com/hadFares/RL-FEM">github.com/hadFares/RL-FEM</a>
+  (branches <code>complexification-modele</code> pour la v3 et la GNN, <code>mlp-v3-calibre</code> pour le MLP).
+  Les données des figures interactives v2 sont produites par <code>scripts/export_site_data.py</code>.</footer>
 </main>
+<div id="tip" role="tooltip"></div>
 
 <script>
 const LEVEL_COLOR = ["#1d4ed8", "#0d9488", "#a16207"];
@@ -476,6 +663,114 @@ async function initAnim() {
 initAnim();
 initExplorer();
 initBench();
+
+/* ---------- Résultats v3 : pénalité moyenne sur les 100 assemblages de test ---------- */
+// tps = α Tps, err = β Err, seuil = γ Seuil (moyennes sur le test) ; win = assemblages où la méthode bat l'heuristique
+const RES = [
+  { k: "Oracle (borne)",      r: -0.0998, tps: 0.0484, err: 0.0248, seuil: 0.0266, win: 100, kind: "oracle" },
+  { k: "MLP (graine 1)",      r: -0.1772, tps: 0.0461, err: 0.0248, seuil: 0.1063, win: 81,  kind: "mlp" },
+  { k: "MLP (graine 0)",      r: -0.18153, tps: 0.0406, err: 0.0273, seuil: 0.1136, win: 80,  kind: "mlp" },
+  { k: "MLP sans voisinage",  r: -0.1907, tps: 0.0379, err: 0.0292, seuil: 0.1236, win: 70,  kind: "mlp" },
+  { k: "H1",                  r: -0.1934, tps: 0.0634, err: 0.0257, seuil: 0.1042, win: null, kind: "regle" },
+  { k: "H2",                  r: -0.1948, tps: 0.0568, err: 0.0270, seuil: 0.1110, win: null, kind: "regle" },
+  { k: "Heuristique",         r: -0.1973, tps: 0.0620, err: 0.0280, seuil: 0.1073, win: null, kind: "heur" },
+  { k: "Tout à 2 mm",         r: -0.2465, tps: 0.1439, err: 0.0139, seuil: 0.0886, win: 8,   kind: "regle" },
+  { k: "GNN + PPO",           r: -0.3728, tps: 0.0251, err: 0.0433, seuil: 0.3044, win: 38,  kind: "gnn" },
+  { k: "Planif. sans budget",  r: -0.1259, tps: 0.0774, err: 0.0198, seuil: 0.0287, win: 89, kind: "plan",
+    note: "environ 100 résolutions et 8,6 s par assemblage (maillage fin : 1 résolution, 0,66 s)" },
+  { k: "Planif. budget 20",    r: -0.2576, tps: 0.0220, err: 0.0611, seuil: 0.1746, win: 44, kind: "plan",
+    note: "20 résolutions et 1,1 s par assemblage" },
+];
+const KIND_COLOR = { oracle: "#4d4d4d", mlp: "#257de0", heur: "#f47230", gnn: "#00b894", plan: "#f2a600", regle: "#b3b3b3" };
+const TERMS = [
+  { key: "tps", name: "temps de calcul α·Tps", color: "#257de0" },
+  { key: "err", name: "erreur β·Err", color: "#84b9f3" },
+  { key: "seuil", name: "seuil γ·Seuil", color: "#f47230" },
+];
+const R_ORACLE = -0.0998, R_UNIF = -0.2465;
+const marge = r => (r - R_UNIF) / (R_ORACLE - R_UNIF) * 100;
+const fr = (v, d = 3) => v.toFixed(d).replace(".", ",").replace("-", "−");
+let resMode = "total";
+
+function showTip(ev, html) {
+  const t = document.getElementById("tip");
+  t.innerHTML = html; t.style.display = "block";
+  const x = Math.min(ev.clientX + 14, window.innerWidth - t.offsetWidth - 8);
+  t.style.left = x + "px"; t.style.top = (ev.clientY + 14) + "px";
+}
+function hideTip() { document.getElementById("tip").style.display = "none"; }
+
+function tipHtml(d) {
+  if (d.kind === "soon") return `<b>${d.k}</b><br>Résultats à venir.`;
+  return `<b>${d.k}</b><br>r = ${fr(d.r)} · ${fr(marge(d.r), 0)} % de la marge<br>` +
+    `α·Tps ${fr(d.tps)} · β·Err ${fr(d.err)} · γ·Seuil ${fr(d.seuil)}` +
+    (d.win !== null && d.kind !== "oracle" ? `<br>meilleure que l'heuristique sur ${d.win} / 100` : "") +
+    (d.note ? `<br><span style="color:var(--mute)">${d.note}</span>` : "");
+}
+
+function drawResults() {
+  const svg = document.getElementById("resChart"); svg.innerHTML = "";
+  const W = 900, H = 380, m = { l: 170, r: 150, t: 8, b: 34 };
+  const xmax = 0.40;
+  const X = v => m.l + v / xmax * (W - m.l - m.r);
+  const bh = (H - m.t - m.b) / RES.length;
+  for (const v of [0, 0.1, 0.2, 0.3, 0.4]) {
+    el("line", { x1: X(v), x2: X(v), y1: m.t, y2: H - m.b, stroke: "#eef0f4" }, svg);
+    el("text", { x: X(v), y: H - m.b + 16, "text-anchor": "middle" }, svg, fr(v, 1));
+  }
+  el("text", { x: (m.l + W - m.r) / 2, y: H - 2, "text-anchor": "middle" }, svg,
+     "pénalité moyenne −r (plus court = mieux)");
+  [...RES].sort((a, b) => b.r - a.r).forEach((d, i) => {
+    const y = m.t + i * bh, yb = y + bh * 0.2, h = bh * 0.6;
+    el("text", { x: m.l - 8, y: y + bh / 2 + 4, "text-anchor": "end", style: "font-size:12px;fill:#1d2330" }, svg, d.k);
+    const g = el("g", { style: "cursor:default" }, svg);
+    if (d.kind === "soon") {
+      el("rect", { x: X(0), y: yb, width: X(0.12) - X(0), height: h, rx: 4, fill: "none",
+                   stroke: "#9ca3af", "stroke-dasharray": "5 4" }, g);
+      el("text", { x: X(0) + 8, y: y + bh / 2 + 4 }, g, "à venir");
+    } else if (resMode === "total") {
+      el("rect", { x: X(0), y: yb, width: X(-d.r) - X(0), height: h, rx: 4, fill: KIND_COLOR[d.kind] }, g);
+      el("text", { x: X(-d.r) + 6, y: y + bh / 2 + 4, style: "fill:#1d2330" }, g,
+         `${fr(-d.r)}  (${marge(d.r) >= 0 ? "+" : ""}${fr(marge(d.r), 0)} %)`);
+    } else {
+      let left = 0;
+      TERMS.forEach((t, j) => {
+        const v = d[t.key];
+        el("rect", { x: X(left) + (j ? 1 : 0), y: yb, width: Math.max(0, X(left + v) - X(left) - (j ? 1 : 0)),
+                     height: h, rx: j === TERMS.length - 1 ? 4 : 0, fill: t.color }, g);
+        left += v;
+      });
+      el("text", { x: X(left) + 6, y: y + bh / 2 + 4, style: "fill:#1d2330" }, g, fr(left));
+    }
+    // zone de survol plus grande que la barre
+    const hit = el("rect", { x: 0, y, width: W, height: bh, fill: "transparent" }, g);
+    hit.addEventListener("mousemove", e => showTip(e, tipHtml(d)));
+    hit.addEventListener("mouseleave", hideTip);
+  });
+  document.getElementById("resLegend").innerHTML = resMode === "total"
+    ? [["MLP (Karamba)", "#257de0"], ["heuristique (Karamba)", "#f47230"], ["GNN (Farès)", "#00b894"],
+       ["planificateur (Sofiane)", "#f2a600"], ["oracle", "#4d4d4d"], ["autres règles", "#b3b3b3"]]
+        .map(([n, c]) => `<span><span class="sq" style="background:${c}"></span>${n}</span>`).join("")
+    : TERMS.map(t => `<span><span class="sq" style="background:${t.color}"></span>${t.name}</span>`).join("");
+}
+
+function initResults() {
+  const bT = document.getElementById("modeTotal"), bP = document.getElementById("modeTermes");
+  const set = mode => { resMode = mode; bT.setAttribute("aria-pressed", mode === "total");
+                        bP.setAttribute("aria-pressed", mode === "termes"); drawResults(); };
+  bT.onclick = () => set("total"); bP.onclick = () => set("termes");
+  document.getElementById("resTab").innerHTML =
+    `<tr><th>Méthode</th><th class="num">r</th><th class="num">part de la marge</th><th class="num">α·Tps</th>` +
+    `<th class="num">β·Err</th><th class="num">γ·Seuil</th></tr>` +
+    RES.filter(d => d.kind !== "soon").map(d =>
+      `<tr><td><span class="sq" style="background:${KIND_COLOR[d.kind]}"></span>${d.k}</td>` +
+      `<td class="num">${fr(d.r)}</td><td class="num">${fr(marge(d.r), 0)} %</td><td class="num">${fr(d.tps)}</td>` +
+      `<td class="num">${fr(d.err)}</td><td class="num">${fr(d.seuil)}</td></tr>`).join("");
+  drawResults();
+}
+
+initResults();
+
 </script>
 </body>
 </html>
