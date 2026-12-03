@@ -140,4 +140,4 @@ jeu, pas partout où il y a un composant.
 - La borne de l'oracle est une estimation (section 3), sensible à la machine d'environ 0,006.
 - Le MLP n'a pas pu être relancé sur cette machine (torch indisponible sur macOS x86_64). Ses
   actions viennent d'une inférence numpy ([scripts/actions_mlp_numpy.py](../scripts/actions_mlp_numpy.py)),
-  qui reproduit exactement la répartition des niveaux publiée par Karam.
+  qui reproduit exactement la répartition des niveaux publiée par Karamba Touré.

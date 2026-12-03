@@ -1,19 +1,22 @@
-"""Figures de comparaison pour l'affiche et la présentation (jeu de test v3, 100 assemblages).
+"""Figures de l'affiche A3 (jeu de test v3, 100 assemblages), à leur taille réelle sur l'affiche.
 
 Méthodes retenues : maillage fin (référence), tout à 2 mm (meilleur uniforme, choisi en
 calibration), H1 (règle sur les composants, réglage de la calibration), planificateur (meilleur
-réglage de la calibration), MLP par plaque (graine 1), GNN réparée par PPO de zéro, GNN
-professeur + PPO, oracle (estimation de la borne supérieure).
+réglage de la calibration), MLP par plaque (graine 1), GNN 1 (GNN résiduelle, PPO seul), GNN 2
+(même GNN, pré-entraînée par imitation puis PPO), oracle (estimation de la borne supérieure).
 
 Toutes les mesures viennent de results/v3/planificateur.json : chaque action est résolue sur cette
 machine avec le même code (scripts/comparer_planificateur.py, scripts/ajouter_politique.py).
 Pour les méthodes à une résolution, la pénalité vaut −r ; pour le planificateur, elle compte le Tps
 de toutes ses résolutions (pénalité effective).
 
-Figures (PNG et PDF, dans figures/v3/affiche/) :
-  1. part_de_la_marge : part du gain possible entre « tout à 2 mm » (0 %) et l'oracle (100 %) ;
-  2. cout_erreur_securite : coût de calcul, erreur moyenne, surchauffes ratées ;
-  3. exemple_maillages : niveaux choisis par H1, la GNN et l'oracle sur un assemblage de test.
+Figures (PDF vectoriel et PNG 300 dpi, dans figures/v3/affiche/), sans titre : le titre et la
+légende sont dans l'affiche (affiche/affiche.tex) :
+  - probleme           : champ de température, maillage fin contre un nœud par plaque ;
+  - apprentissage      : r de la politique au fil de PPO, GNN initiale contre GNN 1 ;
+  - part_de_la_marge   : part du gain possible entre « tout à 2 mm » (0 %) et l'oracle (100 %) ;
+  - cout_securite      : combien de fois moins cher que le maillage fin, surchauffes ratées ;
+  - exemple_maillages  : niveaux choisis par H1, GNN 2 et l'oracle sur un assemblage de test.
 Écrit aussi results/v3/affiche/tableau.csv (une ligne par méthode).
 
 Lancer avec : uv run python scripts/figures_affiche.py [--graine 6000xx]
@@ -24,6 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 import argparse  # noqa: E402
 import csv  # noqa: E402
@@ -34,7 +38,7 @@ import matplotlib  # noqa: E402
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
-from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 from matplotlib.patches import Patch, Rectangle  # noqa: E402
 
 from config import figures_dir, load_config, results_dir  # noqa: E402
@@ -49,30 +53,62 @@ COMPOSANT = "#f47230"
 # « 1 nœud » (pas de maillage) en blanc hachuré. Chaque plaque porte aussi son niveau en texte.
 NIVEAUX = ["#0e3d7e", "#1b64be", "#338ced", "#84b9f3", "#ffffff"]
 NOMS_NIVEAUX = ["1 mm", "2 mm", "4 mm", "8 mm", "1 nœud"]
+# Échauffement : rampe orange à une teinte (séquentiel), du clair au foncé
+CHALEUR = LinearSegmentedColormap.from_list("chaleur", ["#fff4ec", "#fbb68a", "#f47230", "#b4470f", "#5c2003"])
 
 FAMILLES = [(RL, "apprise par RL"), (SANS_APPR, "sans apprentissage"), (REF, "référence")]
 
 # (clé, libellé, couleur, accès à la mesure d'un assemblage)
 METHODES = [
-    ("oracle", "Oracle\n(borne sup. estimée)", REF_FONCE, lambda r: r["oracle"]),
-    ("gnn_ppo_ft", "GNN : professeur + PPO", RL, lambda r: r["gnn_ppo_ft"]),
-    ("gnn_ppo_residuelle", "GNN : PPO seul", RL, lambda r: r["gnn_ppo_residuelle"]),
-    ("mlp", "MLP par plaque : PPO", RL, lambda r: r["mlp"]),
+    ("oracle", "Oracle (borne sup.)", REF_FONCE, lambda r: r["oracle"]),
+    ("gnn_ppo_ft", "GNN 2", RL, lambda r: r["gnn_ppo_ft"]),
+    ("gnn_ppo_residuelle", "GNN 1", RL, lambda r: r["gnn_ppo_residuelle"]),
+    ("mlp", "MLP par plaque", RL, lambda r: r["mlp"]),
     ("H1", "Heuristique H1", SANS_APPR, lambda r: r["H1"]),
-    ("uniforme_2mm", "Tout à 2 mm\n(meilleur uniforme)", REF, lambda r: r["uniformes"]["1"]),
-    ("planificateur", "Planificateur\n(20 résolutions)", SANS_APPR, lambda r: r["planificateur"]["8 mm"]["20"]),
-    ("fin", "Maillage fin\n(1 mm partout)", REF_FONCE, lambda r: r["reference"]),
+    ("uniforme_2mm", "Tout à 2 mm", REF, lambda r: r["uniformes"]["1"]),
+    ("planificateur", "Planificateur (20 résol.)", SANS_APPR, lambda r: r["planificateur"]["8 mm"]["20"]),
+    ("fin", "Maillage fin (1 mm)", REF_FONCE, lambda r: r["reference"]),
 ]
 
+FS = 9  # taille de base des textes [pt], à la taille réelle sur l'affiche
+# Largeurs des colonnes de affiche/affiche.tex [pouces] : figures insérées sans mise à l'échelle
+L_GAUCHE, L_DROITE, L_PLEINE = 4.93, 5.67, 10.9
+plt.rcParams.update({"font.size": FS, "axes.titlesize": FS, "xtick.labelsize": FS - 1,
+                     "ytick.labelsize": FS, "legend.fontsize": FS - 0.5, "pdf.fonttype": 42})
 
-def style(ax):
+
+def fr(x, nd=0) -> str:
+    """Nombre au format français (virgule décimale, espace pour les milliers)."""
+    s = f"{x:,.{nd}f}".replace(",", " ").replace(".", ",")
+    return s.replace("-", "−")
+
+
+def style(ax, grid_axis="x"):
     ax.set_facecolor("white")
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
     ax.spines["bottom"].set_color(REF)
-    ax.tick_params(colors=INK2, labelsize=12, length=0)
-    ax.grid(True, axis="x", color=GRID, linewidth=0.8)
+    ax.tick_params(colors=INK2, length=0)
+    if grid_axis:
+        ax.grid(True, axis=grid_axis, color=GRID, linewidth=0.6)
     ax.set_axisbelow(True)
+
+
+def save(fig, path: Path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path.with_suffix(".pdf"), facecolor="white")
+    fig.savefig(path.with_suffix(".png"), dpi=300, facecolor="white")
+    plt.close(fig)
+
+
+def legende_familles(fig):
+    handles = [Patch(facecolor=c, label=lab) for c, lab in FAMILLES]
+    fig.legend(handles=handles, loc="outside lower left", ncol=3, frameon=False,
+               labelcolor=INK, handlelength=1.1, columnspacing=1.2)
+
+
+# --------------------------------------------------------------------------------------------
+# Mesures
 
 
 def mesures(rows, rc) -> list[dict]:
@@ -96,89 +132,69 @@ def mesures(rows, rc) -> list[dict]:
     lo, hi = m["uniforme_2mm"]["penalite"], m["oracle"]["penalite"]
     for e in out:
         e["part_marge"] = (lo - e["penalite"]) / (lo - hi)
+        e["fois_moins_cher"] = 1.0 / e["tps"]
         e["mieux_que_H1"] = int(sum(a < b for a, b in zip(e["par_assemblage"], m["H1"]["par_assemblage"])))
         e["mieux_que_2mm"] = int(sum(a < b for a, b in zip(e["par_assemblage"], m["uniforme_2mm"]["par_assemblage"])))
     return out
 
 
-def legende_familles(fig, y=0.005):
-    handles = [Patch(facecolor=c, label=lab) for c, lab in FAMILLES]
-    fig.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.01, y), ncol=3, frameon=False,
-               fontsize=12, labelcolor=INK, handlelength=1.2)
+# --------------------------------------------------------------------------------------------
+# Résultats
 
 
-def save(fig, path: Path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path.with_suffix(".png"), dpi=200, facecolor="white")
-    fig.savefig(path.with_suffix(".pdf"), facecolor="white")
-    plt.close(fig)
-
-
-def figure_marge(ms, n, path):
-    """Barres horizontales : part de la marge. Le maillage fin, hors échelle, est cité en note."""
+def figure_marge(ms, path):
+    """Barres horizontales : part de la marge. Le maillage fin, hors échelle, est cité dans la légende."""
     rows = [m for m in ms if m["cle"] != "fin"]
-    fin = next(m for m in ms if m["cle"] == "fin")
     y = np.arange(len(rows))[::-1]
-    fig, ax = plt.subplots(figsize=(10, 5.6))
+    fig, ax = plt.subplots(figsize=(L_DROITE, 2.3), layout="constrained")
     style(ax)
     for yi, m in zip(y, rows):
         v = 100 * m["part_marge"]
-        ax.barh(yi, v, height=0.62, color=m["couleur"], edgecolor="white", linewidth=2)
+        ax.barh(yi, v, height=0.64, color=m["couleur"], edgecolor="white", linewidth=1.5)
         if v >= 0:
-            ax.text(v + 2.5, yi, f"{v:.0f} %", va="center", ha="left", fontsize=13, color=INK,
+            ax.text(v + 3, yi, f"{fr(v)} %", va="center", ha="left", color=INK,
                     fontweight="bold" if m["couleur"] == RL else "normal")
         else:  # barre négative : valeur dans la barre, pour ne pas toucher le nom de la méthode
-            ax.text(v + 4, yi, f"{v:.0f} %", va="center", ha="left", fontsize=13, color="white")
-    ax.axvline(0, color=INK2, lw=1)
-    ax.axvline(100, color=INK2, lw=1, ls=(0, (4, 3)))
-    ax.set_yticks(y, [m["methode"] for m in rows], fontsize=12.5, color=INK)
-    ax.set_xlim(-175, 125)
-    ax.set_xticks([-150, -100, -50, 0, 50, 100])
-    ax.set_xticklabels([f"{t} %" for t in (-150, -100, -50, 0, 50, 100)])
-    ax.set_title("Quelle part du gain possible chaque méthode récupère-t-elle ?", loc="left",
-                 fontsize=16, color=INK, pad=44)
-    ax.text(0, 1.02, f"0 % = tout à 2 mm, 100 % = oracle ; moyenne sur {n} assemblages de test.\n"
-            f"Maillage fin : {100 * fin['part_marge']:.0f} % (hors échelle). Planificateur : coût de ses 20 "
-            "résolutions compté.", transform=ax.transAxes, fontsize=11, color=INK2)
-    fig.tight_layout(rect=(0, 0.06, 1, 1))
+            ax.text(v + 5, yi, f"{fr(v)} %", va="center", ha="left", color="white")
+    ax.axvline(0, color=INK2, lw=0.8)
+    ax.axvline(100, color=INK2, lw=0.8, ls=(0, (4, 3)))
+    ax.set_yticks(y, [m["methode"] for m in rows], color=INK)
+    ax.set_xlim(-160, 125)
+    ticks = [-150, -100, -50, 0, 50, 100]
+    ax.set_xticks(ticks, [f"{fr(t)} %" for t in ticks])
     legende_familles(fig)
     save(fig, path)
 
 
-def figure_cout_erreur_securite(ms, n_above, path):
-    """Trois panneaux côte à côte, mêmes lignes : coût, erreur, surchauffes ratées."""
+def figure_cout_securite(ms, n_above, path):
+    """Deux panneaux sur les mêmes lignes : × moins cher que le maillage fin, surchauffes ratées."""
     y = np.arange(len(ms))[::-1]
-    fig, axes = plt.subplots(1, 3, figsize=(15, 5.8), sharey=True)
-    panels = [
-        ("tps", "Coût de calcul\n(% du maillage fin, échelle log)", lambda v: f"{100 * v:.1f} %" if v < 1 else "100 %"),
-        ("err_K", "Erreur moyenne de température\n(K)", lambda v: f"{v:.2f} K"),
-        ("manques", f"Surchauffes ratées\n(composants au-dessus de T_crit : {n_above})", lambda v: f"{v:d}"),
-    ]
+    fig, axes = plt.subplots(1, 2, figsize=(L_DROITE, 2.1), sharey=True, layout="constrained")
+    panels = [("fois_moins_cher", "× moins cher\nque le maillage fin", lambda v: f"×{fr(v)}"),
+              ("manques", f"Surchauffes ratées\n(sur {n_above} réelles)", lambda v: f"{v:d}")]
     for ax, (key, title, fmt) in zip(axes, panels):
         style(ax)
         for yi, m in zip(y, ms):
             v = m[key]
-            ax.barh(yi, v, height=0.62, color=m["couleur"], edgecolor="white", linewidth=2)
-            ax.annotate(fmt(v), (v, yi), xytext=(5, 0), textcoords="offset points", va="center",
-                        fontsize=12, color=INK)
-        if key == "tps":
-            ax.set_xscale("log")
-            ax.set_xlim(0.02, 4)
-            ax.set_xticks([0.03, 0.1, 0.3, 1], ["3 %", "10 %", "30 %", "100 %"])
-        else:
-            ax.set_xlim(0, max(m[key] for m in ms) * 1.35 or 1)
+            ax.barh(yi, v, height=0.64, color=m["couleur"], edgecolor="white", linewidth=1.5)
+            ax.annotate(fmt(v), (v, yi), xytext=(3, 0), textcoords="offset points", va="center", color=INK)
+        top = max(m[key] for m in ms)
+        ax.set_xlim(0, top * 1.3 if top else 1)
         if key == "manques":
-            ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True))
-        ax.set_title(title, loc="left", fontsize=13, color=INK)
-    axes[0].set_yticks(y, [m["methode"] for m in ms], fontsize=12.5, color=INK)
-    fig.tight_layout(rect=(0, 0.06, 1, 1))
+            ax.xaxis.set_major_locator(matplotlib.ticker.MultipleLocator(1))
+        ax.set_title(title, loc="left", color=INK)
+    axes[0].set_yticks(y, [m["methode"] for m in ms], color=INK)
     legende_familles(fig)
     save(fig, path)
 
 
+# --------------------------------------------------------------------------------------------
+# Exemple de maillages
+
+
 def choisir_graine(rows) -> int:
-    """Assemblage d'exemple lisible : 10 plaques, oracle >= GNN > H1, GNN différente de H1 sur au
-    moins 3 plaques ; parmi ceux-là, gain de la GNN sur H1 médian (ni le meilleur ni le pire cas)."""
+    """Assemblage d'exemple lisible : 10 plaques, oracle >= GNN 2 > H1, GNN 2 différente de H1 sur au
+    moins 3 plaques ; parmi ceux-là, gain de GNN 2 sur H1 médian (ni le meilleur ni le pire cas)."""
     cands = [r for r in rows if r["n"] == 10
              and r["oracle"]["r"] >= r["gnn_ppo_ft"]["r"] > r["H1"]["r"]
              and sum(a != b for a, b in zip(r["gnn_ppo_ft"]["action"], r["H1"]["action"])) >= 3]
@@ -192,6 +208,7 @@ def _position_etiquette(p, comps):
     cands = [(p.x + p.width / 2, p.y + p.height / 2, "center", "center"),
              (p.x + m, p.y + p.height - m, "left", "top"), (p.x + p.width - m, p.y + m, "right", "bottom"),
              (p.x + p.width - m, p.y + p.height - m, "right", "top"), (p.x + m, p.y + m, "left", "bottom")]
+
     def libre(x, y, ha, va):
         w, h = 12.0, 5.0  # boîte approximative du texte [mm]
         x0 = x - w / 2 if ha == "center" else (x if ha == "left" else x - w)
@@ -200,69 +217,170 @@ def _position_etiquette(p, comps):
     return next((c for c in cands if libre(*c)), cands[0])
 
 
+def _cadre(ax, xs, ys):
+    ax.set_xlim(min(xs) - 1, max(xs) + 1)
+    ax.set_ylim(min(ys) - 1, max(ys) + 1)
+    ax.set_aspect("equal")
+    ax.axis("off")
+
+
 def figure_exemple(rows, cfg, seed, path):
     row = next(r for r in rows if r["graine"] == seed)
     asm = generate_assembly(seed, cfg["generateur"])
-    panels = [("Heuristique H1", row["H1"]), ("GNN : professeur + PPO", row["gnn_ppo_ft"]),
-              ("Oracle (≈ 1 900 essais, solution fine)", row["oracle"])]
+    panels = [("Heuristique H1", row["H1"]), ("GNN 2", row["gnn_ppo_ft"]),
+              ("Oracle (solution fine)", row["oracle"])]
     xs = [p.x for p in asm.plates] + [p.x + p.width for p in asm.plates]
     ys = [p.y for p in asm.plates] + [p.y + p.height for p in asm.plates]
-    fig, axes = plt.subplots(1, 3, figsize=(16, 6.2))
+    fig, axes = plt.subplots(1, 3, figsize=(0.685 * L_PLEINE, 2.55), layout="constrained")
     for ax, (title, e) in zip(axes, panels):
         for i, p in enumerate(asm.plates):
             lv = e["action"][i]
-            ax.add_patch(Rectangle((p.x, p.y), p.width, p.height, facecolor=NIVEAUX[lv], lw=1.2,
+            ax.add_patch(Rectangle((p.x, p.y), p.width, p.height, facecolor=NIVEAUX[lv], lw=1.0,
                                    edgecolor=REF if lv == 4 else "white", hatch="//" if lv == 4 else None))
-            comps = [c for c in asm.components if c.plate == i]
-            x, y, ha, va = _position_etiquette(p, comps)
-            ax.text(x, y, NOMS_NIVEAUX[lv], ha=ha, va=va, fontsize=10.5, color="white" if lv <= 2 else INK,
-                    fontweight="bold", zorder=4,  # pastille de la couleur du niveau : lisible sur un composant
-                    bbox=dict(boxstyle="round,pad=0.2", facecolor=NIVEAUX[lv], edgecolor="none", alpha=0.9))
+            x, y, ha, va = _position_etiquette(p, [c for c in asm.components if c.plate == i])
+            ax.text(x, y, NOMS_NIVEAUX[lv], ha=ha, va=va, fontsize=FS - 2.5, color="white" if lv <= 2 else INK,
+                    fontweight="bold", zorder=4,
+                    bbox=dict(boxstyle="round,pad=0.1", facecolor=NIVEAUX[lv], edgecolor="none", alpha=0.9))
         for c in asm.components:
-            ax.add_patch(Rectangle((c.x, c.y), c.width, c.height, facecolor=COMPOSANT, edgecolor=INK, lw=1, zorder=3))
-        ax.set_xlim(min(xs) - 2, max(xs) + 2)
-        ax.set_ylim(min(ys) - 2, max(ys) + 2)
-        ax.set_aspect("equal")
-        ax.axis("off")
-        ax.set_title(f"{title}\nr = {e['r']:.3f}", fontsize=13.5, color=INK, loc="left")
+            ax.add_patch(Rectangle((c.x, c.y), c.width, c.height, facecolor=COMPOSANT, edgecolor=INK, lw=0.8, zorder=3))
+        _cadre(ax, xs, ys)
+        ax.set_title(f"{title}\nr = {fr(e['r'], 3)}", fontsize=FS, color=INK, loc="left")
     handles = [Patch(facecolor=c, edgecolor=REF if k == 4 else c, hatch="//" if k == 4 else None, label=nm)
                for k, (c, nm) in enumerate(zip(NIVEAUX, NOMS_NIVEAUX))]
     handles.append(Patch(facecolor=COMPOSANT, edgecolor=INK, label="composant chauffant"))
-    fig.legend(handles=handles, loc="lower center", ncol=6, frameon=False, fontsize=12, labelcolor=INK)
-    fig.suptitle(f"Où chaque méthode raffine-t-elle le maillage ? (assemblage de test {seed} ; "
-                 "r : récompense, plus proche de 0 = mieux)", x=0.01, ha="left", fontsize=15, color=INK)
-    fig.tight_layout(rect=(0, 0.07, 1, 0.93))
+    fig.legend(handles=handles, loc="outside lower center", ncol=6, frameon=False, labelcolor=INK,
+               fontsize=FS - 1.5, handlelength=1.4, columnspacing=1.0)
     save(fig, path)
+
+
+# --------------------------------------------------------------------------------------------
+# Problème
+
+
+def figure_probleme(cfg, seed, path):
+    """Même assemblage, maillage fin contre un nœud par plaque : champ d'échauffement, composants,
+    et le composant dont la surchauffe est ratée par le modèle grossier."""
+    import env
+    from comparer_planificateur import timed_reference
+    from mesh import level_sizes
+
+    asm = generate_assembly(seed, cfg["generateur"])
+    sizes = level_sizes(cfg)
+    n = len(asm.plates)
+    ref, _ = timed_reference(asm, sizes)
+    info = ref.info(asm)
+    fine = env.solve_levels(asm, [0] * n, sizes)
+    coarse = env.solve_levels(asm, [len(sizes) - 1] * n, sizes)
+    Tg = env.interpolate_on(coarse, ref)
+    Mg = env.component_maxima(asm, coarse, ref.comp_nodes, Tg)
+    err_K = float(np.mean([np.abs(ref.T[idx] - Tg[idx]).mean() for idx in ref.piece_nodes]))
+    tps = (len(coarse.nodes) / len(fine.nodes)) ** cfg["recompense"]["exposant_tps"]
+    above_f = info.Mf > info.T_crit
+    missed = above_f & ~(Mg > info.T_crit)
+
+    vmax = float(fine.T.max() - asm.T_inf)
+    xs = [p.x for p in asm.plates] + [p.x + p.width for p in asm.plates]
+    ys = [p.y for p in asm.plates] + [p.y + p.height for p in asm.plates]
+    fig, axes = plt.subplots(1, 2, figsize=(L_GAUCHE, 2.15), layout="constrained")
+    titles = [f"Maillage fin : {fr(len(fine.nodes))} nœuds",
+              f"1 nœud par plaque : {fr(len(coarse.nodes))} nœuds"]
+    subs = ["la référence, coûteuse",
+            f"×{fr(1 / tps)} moins cher, erreur {fr(err_K)} K"]
+    for k, (ax, sol) in enumerate(zip(axes, (fine, coarse))):
+        tpc = ax.tripcolor(sol.nodes[:, 0], sol.nodes[:, 1], sol.triangles, sol.T - asm.T_inf,
+                           shading="gouraud", cmap=CHALEUR, vmin=0, vmax=vmax, rasterized=True)
+        for p in asm.plates:
+            ax.add_patch(Rectangle((p.x, p.y), p.width, p.height, fill=False, edgecolor="white", lw=0.8))
+        for j, c in enumerate(asm.components):
+            ax.add_patch(Rectangle((c.x, c.y), c.width, c.height, fill=False, lw=1.4 if above_f[j] else 0.8,
+                                   edgecolor=INK if above_f[j] else INK2, ls="-" if above_f[j] else (0, (2, 1.5))))
+            if k == 1 and missed[j]:
+                ax.annotate("surchauffe\nratée", (c.x + c.width / 2, c.y + c.height), xytext=(0, 14),
+                            textcoords="offset points", ha="center", fontsize=FS - 1, color=INK,
+                            arrowprops=dict(arrowstyle="-|>", color=INK, lw=0.9))
+        _cadre(ax, xs, ys)
+        ax.set_title(f"{titles[k]}\n{subs[k]}", fontsize=FS - 1, color=INK, loc="left")
+    cb = fig.colorbar(tpc, ax=axes, location="right", fraction=0.04, aspect=18, shrink=0.85)
+    cb.set_label("échauffement T − T∞ (K)", color=INK2, fontsize=FS - 1.5)
+    cb.ax.tick_params(labelsize=FS - 1.5, colors=INK2, length=0)
+    cb.outline.set_visible(False)
+    save(fig, path)
+    return {"graine": seed, "N_f": len(fine.nodes), "N_un_noeud": len(coarse.nodes), "fois_moins_cher": 1 / tps,
+            "err_K": err_K, "composants": len(asm.components), "au_dessus": int(above_f.sum()),
+            "rates": int(missed.sum())}
+
+
+# --------------------------------------------------------------------------------------------
+# Apprentissage
+
+
+def figure_apprentissage(path):
+    """r de la politique déterministe sur les 50 assemblages de suivi, au fil des itérations PPO :
+    GNN initiale (11 couches tanh, sans connexion résiduelle) contre GNN 1 (réseau résiduel),
+    mêmes réglages de PPO."""
+    def lire(p):
+        """Première exécution seulement (relance 0) : les relances repartent de zéro avec d'autres
+        réglages ; la relance 0 de la GNN initiale a les mêmes réglages de PPO que GNN 1."""
+        with open(p, encoding="utf-8") as f:
+            rows = [r for r in csv.DictReader(f) if int(r.get("relance") or 0) == 0]
+        return np.array([int(r["iter"]) for r in rows]), np.array([float(r["r_deterministe"]) for r in rows])
+    rdir = ROOT / "results" / "v3"
+    it0, r0 = lire(rdir / "ppo_machine2" / "train_eval.csv")
+    it1, r1 = lire(rdir / "ppo_residuelle" / "train_eval.csv")
+    uni = json.loads((rdir / "ppo_residuelle" / "train_summary.json").read_text())["r_meilleur_uniforme_suivi"]
+    xmax = 1600
+    fig, ax = plt.subplots(figsize=(0.45 * L_GAUCHE, 1.55), layout="constrained")
+    style(ax, grid_axis="y")
+    ax.axhline(uni, color=REF, lw=0.9, ls=(0, (4, 3)))
+    ax.text(xmax, uni + 0.012, "tout à 2 mm", color=INK2, fontsize=FS - 2, ha="right", va="bottom")
+    keep0 = it0 <= xmax
+    ax.plot(it0[keep0], r0[keep0], color=REF_FONCE, lw=1.3, marker="o", ms=2)
+    ax.plot(it1, r1, color=RL, lw=1.5, marker="o", ms=2)
+    ax.text(xmax, r0[keep0][-1] - 0.04, "GNN initiale", color=INK, fontsize=FS - 1.5, ha="right", va="top")
+    ax.text(xmax, r1[-1] + 0.03, "GNN 1", color=INK, fontsize=FS - 1.5, ha="right", va="bottom", fontweight="bold")
+    ax.set_xlim(0, xmax)
+    ax.set_ylim(-0.75, -0.05)
+    ax.set_yticks([-0.7, -0.4, -0.1], [fr(t, 1) for t in (-0.7, -0.4, -0.1)])
+    ax.set_xticks([0, 500, 1000, 1500], ["0", "500", "1 000", "1 500"])
+    ax.tick_params(labelsize=FS - 2)
+    ax.set_xlabel("itérations de PPO", color=INK2, fontsize=FS - 2, labelpad=1)
+    ax.set_ylabel("récompense r", color=INK2, fontsize=FS - 2, labelpad=1)
+    save(fig, path)
+
+
+# --------------------------------------------------------------------------------------------
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--graine", type=int, default=None, help="assemblage de la figure d'exemple")
+    ap.add_argument("--graine", type=int, default=None, help="assemblage des figures d'exemple")
     args = ap.parse_args()
     cfg = load_config()
     data = json.loads((results_dir(cfg) / "planificateur.json").read_text(encoding="utf-8"))
     rows = data["assemblages"]
     ms = mesures(rows, cfg["recompense"])
     out = figures_dir(cfg) / "affiche"
-    figure_marge(ms, len(rows), out / "part_de_la_marge")
-    figure_cout_erreur_securite(ms, data["resume"]["composants_au_dessus_de_T_crit"], out / "cout_erreur_securite")
     seed = args.graine or choisir_graine(rows)
+    figure_marge(ms, out / "part_de_la_marge")
+    figure_cout_securite(ms, data["resume"]["composants_au_dessus_de_T_crit"], out / "cout_securite")
     figure_exemple(rows, cfg, seed, out / "exemple_maillages")
+    pb = figure_probleme(cfg, seed, out / "probleme")
+    figure_apprentissage(out / "apprentissage")
 
-    cols = ["methode", "penalite", "part_marge", "tps", "resolutions", "err_K", "manques", "fausses_alertes",
-            "verdict_juste", "secondes_mediane", "mieux_que_H1", "mieux_que_2mm"]
+    cols = ["methode", "penalite", "part_marge", "tps", "fois_moins_cher", "resolutions", "err_K", "manques",
+            "fausses_alertes", "verdict_juste", "secondes_mediane", "mieux_que_H1", "mieux_que_2mm"]
     tdir = results_dir(cfg) / "affiche"
     tdir.mkdir(parents=True, exist_ok=True)
     with open(tdir / "tableau.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(cols)
         for m in ms:
-            w.writerow([m["methode"].replace("\n", " ")] + [m[c] for c in cols[1:]])
+            w.writerow([m["methode"]] + [m[c] for c in cols[1:]])
     for m in ms:
-        print(f"{m['methode'].replace(chr(10), ' '):40s} −r {m['penalite']:.4f}  marge {100 * m['part_marge']:6.0f} %  "
-              f"Tps {m['tps']:.4f}  err {m['err_K']:.3f} K  manqués {m['manques']}  FA {m['fausses_alertes']}  "
+        print(f"{m['methode']:30s} −r {m['penalite']:.4f}  marge {100 * m['part_marge']:6.0f} %  "
+              f"×{m['fois_moins_cher']:5.1f}  err {m['err_K']:.3f} K  manqués {m['manques']}  "
               f"> H1 {m['mieux_que_H1']}  > 2 mm {m['mieux_que_2mm']}")
-    print("exemple :", seed, "->", out)
+    print("exemple :", seed, "| problème :", pb)
 
 
 if __name__ == "__main__":

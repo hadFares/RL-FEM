@@ -1,0 +1,228 @@
+% Affiche A3 (portrait) du projet RL-FEM.
+% Compilation : XeLaTeX (conseillé), LuaLaTeX ou pdfLaTeX. Sur Overleaf : Menu > Compilateur.
+% Figures : figures/v3/affiche/, produites par scripts/figures_affiche.py à la largeur exacte
+% des colonnes (gauche 125 mm, droite 144 mm, pleine largeur 277 mm).
+% Chiffres : results/v3/affiche/tableau.csv et docs/comparaison_finale.md.
+\documentclass[a3paper, 10pt]{article}
+
+\usepackage[a3paper, portrait, margin=10mm]{geometry}
+\usepackage{iftex}
+\ifPDFTeX  % pdfLaTeX (compilateur par défaut d'Overleaf) : police Heros équivalente
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp}
+  \usepackage{tgheros}
+  \renewcommand{\familydefault}{\sfdefault}
+\else      % XeLaTeX ou LuaLaTeX
+  \usepackage{fontspec}
+  \setmainfont{TeX Gyre Heros}
+\fi
+\usepackage[french]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, calc, babel}
+\usepackage{qrcode}
+\usepackage{enumitem}
+\usepackage{array, tabularx, colortbl}
+\usepackage{microtype}
+
+\graphicspath{{../figures/v3/affiche/}}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{1mm}
+
+% Couleurs : mêmes familles que les figures
+\definecolor{marine}{HTML}{0E3D7E}
+\definecolor{bleu}{HTML}{257DE0}
+\definecolor{vertdeau}{HTML}{00B894}
+\definecolor{gris}{HTML}{9C9C9C}
+\definecolor{grisfonce}{HTML}{4D4D4D}
+\definecolor{encre}{HTML}{191919}
+\definecolor{encre2}{HTML}{666666}
+\definecolor{fondbleu}{HTML}{EEF5FD}
+\definecolor{fondgris}{HTML}{F4F4F4}
+
+\setlist{nosep, leftmargin=4mm, itemsep=0.5mm}
+
+% Titre de bloc : numéro, titre, filet
+\newcommand{\bloc}[2]{%
+  \par\vspace{2mm}%
+  {\fontsize{15}{18}\selectfont\bfseries\textcolor{bleu}{#1}\enspace\textcolor{marine}{#2}}\par
+  \vspace{0.3mm}{\color{bleu}\rule{\linewidth}{1pt}}\par\vspace{0.5mm}}
+% Encart (question, idée clé)
+\newtcolorbox{encart}{enhanced, colback=fondbleu, colframe=fondbleu, boxrule=0pt, arc=1.2mm,
+  left=2mm, right=2mm, top=1.2mm, bottom=1.2mm, before skip=1mm, after skip=1mm,
+  borderline west={1mm}{0pt}{bleu}}
+% Légende de figure
+\newcommand{\legende}[1]{\par\vspace{-0.8mm}{\fontsize{8.5}{10}\selectfont\color{encre2}#1}\par}
+% Pastille de famille (même couleur que dans les figures)
+\newcommand{\famille}[1]{\textcolor{#1}{\rule[0.1ex]{1.6ex}{1.6ex}}\,}
+
+\begin{document}
+\color{encre}
+\fontsize{10.5}{12.6}\selectfont
+
+% ============================== Bandeau ==============================
+\begin{tcolorbox}[enhanced, colback=marine, colframe=marine, arc=0mm, boxrule=0pt,
+  left=6mm, right=6mm, top=4mm, bottom=4mm]
+  \color{white}
+  {\fontsize{29}{33}\selectfont\bfseries Choisir le maillage d'un modèle thermique\\
+   par apprentissage par renforcement\par}
+  \vspace{2mm}
+  {\fontsize{13.5}{16}\selectfont Une seule résolution, le même verdict de surchauffe que le
+   maillage fin, environ 20 fois moins de calcul\par}
+  \vspace{2mm}
+  % À vérifier : intitulé du cours et université
+  {\fontsize{11}{13}\selectfont Fares Haddar \enspace·\enspace Karamba Touré \enspace·\enspace Sofiane Moumni
+   \hfill Apprentissage par renforcement — Université de Montréal — décembre 2026\par}
+\end{tcolorbox}
+
+% ============================== Deux colonnes ==============================
+\begin{minipage}[t]{0.452\linewidth}
+
+\bloc{1}{Problème}
+Pour vérifier qu'un assemblage électronique ne surchauffe pas, on calcule sa température par
+éléments finis : \textbf{plus le maillage est fin, plus le calcul est précis, mais cher.} Nos
+assemblages ont 10 à 12 plaques et 2 à 8 composants qui chauffent, chacun avec une température à
+ne pas dépasser, $T_\text{crit}$. Chaque plaque peut être maillée à 1, 2, 4 ou 8\,mm, ou réduite à
+un seul nœud.
+\begin{encart}
+\textbf{Comment choisir le maillage de chaque plaque pour que le calcul coûte beaucoup moins
+cher qu'avec 1\,mm partout, tout en répondant juste à la question : un composant dépasse-t-il sa
+$T_\text{crit}$ ?}
+\end{encart}
+Trop grossier, le calcul se trompe ; trop fin, il coûte cher. Et on ne peut pas essayer les
+$5^{12} \approx$ 244 millions de combinaisons.
+
+\includegraphics[width=\linewidth]{probleme.pdf}
+\legende{Cadres pleins : composants au-dessus de leur $T_\text{crit}$ ; pointillés : en dessous.}
+
+\bloc{2}{Récompense}
+Chaque choix de maillage $a$ (un niveau par plaque) est résolu une fois et noté :
+\[
+  r(a) = -\Big(\underbrace{\text{Tps}}_{\text{coût}}
+         + 10\,\underbrace{\text{Err}}_{\text{précision}}
+         + 30\,\underbrace{\text{Seuil}}_{\text{bon verdict}}\Big)
+\]
+\vspace{-4mm}
+\begin{itemize}
+  \item $\text{Tps} = (N/N_f)^{3/2}$ : coût du calcul ($N$ nœuds ; 1 pour le maillage fin).
+  \item $\text{Err}$ : écart moyen de température avec le maillage fin.
+  \item $\text{Seuil}$ : écart entre les \emph{niveaux de danger}
+        $S_j = \sigma\big((M_j - T_{\text{crit},j} + 5\,\text{K})/2\,\text{K}\big)$ des
+        composants ($M_j$ : température maximale), avec le maillage choisi et avec le maillage
+        fin : rater une surchauffe coûte cher.
+\end{itemize}
+
+\bloc{3}{Le problème en termes de RL}
+\textbf{Idée} : apprendre, sur 2\,000 assemblages d'entraînement, une \emph{politique} qui
+choisit directement un bon maillage, sans essayer de combinaisons.\par\vspace{1.5mm}
+{\centering
+\begin{tikzpicture}[
+    font=\fontsize{9}{10.5}\selectfont,
+    boite/.style={draw=bleu, line width=0.7pt, rounded corners=1.2mm, fill=white,
+                  align=center, minimum height=9mm, inner sep=1mm},
+    fleche/.style={-{Stealth[length=2mm]}, line width=0.8pt, color=marine}]
+  \node[boite] (g) {\textbf{état}\\assemblage};
+  \node[boite, fill=fondbleu, right=4mm of g] (p) {\textbf{politique}\\réseau};
+  \node[boite, right=4mm of p] (a) {\textbf{action}\\un niveau\\par plaque};
+  \node[boite, right=4mm of a] (s) {maillage +\\résolution};
+  \node[boite, right=4mm of s] (r) {\textbf{récom-}\\\textbf{pense} $r$};
+  \draw[fleche] (g) -- (p);
+  \draw[fleche] (p) -- (a);
+  \draw[fleche] (a) -- (s);
+  \draw[fleche] (s) -- (r);
+  \draw[fleche] (r.south) -- ++(0,-4.5mm) -| (p.south);
+  \node[below, color=marine] at ($(p.south)!0.5!(r.south) + (0,-4.5mm)$)
+       {\textbf{PPO} améliore la politique};
+\end{tikzpicture}\par}
+\vspace{1mm}
+Une décision par assemblage, donc un épisode d'une seule étape (bandit contextuel). La
+politique voit l'assemblage comme un \textbf{graphe} : les plaques sont les nœuds, les contacts
+les arêtes.
+
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.52\linewidth}
+
+\bloc{4}{Méthodes comparées}
+{\fontsize{9.5}{11.2}\selectfont
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{27mm}X>{\centering\arraybackslash}p{13mm}@{}}
+\textbf{Méthode} & \textbf{Comment elle choisit le maillage} & \textbf{Calculs}\\
+\hline
+\famille{gris}Tout à 2\,mm & Le même maillage partout : le meilleur maillage uniforme. & 1\\
+\famille{vertdeau}Heuristique H1 & Règle écrite à la main : 2\,mm sur les plaques qui portent un
+  composant, 4\,mm sur leurs voisines, 8\,mm ailleurs. & 1\\
+\famille{vertdeau}Planificateur & Part de « tout à 8\,mm » et raffine pas à pas la plaque qui
+  semble la plus utile, en estimant l'erreur sans maillage fin. & 20\\
+\famille{bleu}MLP & Réseau appris par PPO, appliqué à chaque plaque séparément. & 1\\
+\famille{bleu}GNN 1 & Réseau sur graphe : chaque plaque tient compte de ses voisines. Appris
+  par PPO. & 1\\
+\famille{bleu}GNN 2 & Le même, d'abord entraîné à imiter une recherche qui utilise le maillage
+  fin, puis PPO. & 1\\
+\famille{grisfonce}Oracle & Essaie des changements plaque par plaque en connaissant la vraie
+  récompense : inutilisable en pratique, sert de référence haute. & $\approx$\,1\,900\\
+\hline
+\end{tabularx}
+\par\vspace{0.5mm}{\color{encre2}Calculs : résolutions par assemblage. Réglages choisis hors du
+jeu de test.}\par}
+
+\bloc{5}{Résultat principal}
+\textbf{Les trois politiques apprises font mieux que la meilleure règle écrite à la main.}
+GNN 2 récupère 64\,\% du gain possible et fait mieux que H1 sur 86 assemblages sur 100.
+
+\includegraphics[width=\linewidth]{part_de_la_marge.pdf}
+\legende{Part du gain possible : 0\,\% = tout à 2\,mm, 100\,\% = oracle ; moyenne sur 100
+assemblages de test jamais vus. Maillage fin : $-538$\,\%. Planificateur : coût de ses 20 calculs compté.}
+
+\bloc{6}{Coût et sécurité}
+\includegraphics[width=\linewidth]{cout_securite.pdf}
+\legende{Coût : indicateur Tps moyen. En temps réel, le gain est plus faible (×5 pour GNN 2).}
+
+\end{minipage}
+
+% ============================== Bandeau du bas ==============================
+\bloc{7}{Où chaque méthode raffine-t-elle le maillage ?}
+H1 met 2\,mm sur toute plaque qui porte un composant. GNN 2 et l'oracle gardent 2\,mm là où deux
+composants dépassent leur $T_\text{crit}$ de 3 à 6\,K (verdict fragile), et un seul nœud là où un
+composant la dépasse de 25\,K (verdict sûr) : \textbf{on raffine là où la décision est en jeu.}
+
+\begin{minipage}[t]{0.685\linewidth}
+\vspace{0pt}
+\includegraphics[width=\linewidth]{exemple_maillages.pdf}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.29\linewidth}
+\vspace{0pt}
+{\fontsize{15}{18}\selectfont\bfseries\textcolor{bleu}{8}\enspace\textcolor{marine}{Conclusions}}\par
+\vspace{0.3mm}{\color{bleu}\rule{\linewidth}{1pt}}\par\vspace{0.8mm}
+{\fontsize{10}{12}\selectfont
+\begin{enumerate}[leftmargin=4.5mm, itemsep=1.2mm]
+  \item \textbf{Apprendre bat les règles} : GNN 2 récupère 64\,\% du gain possible (H1 : 37\,\%),
+        avec 20 fois moins de calcul que le maillage fin et aucune surchauffe ratée.
+  \item \textbf{L'architecture compte} : avec le même PPO, une première GNN sans connexions
+        résiduelles n'apprenait pas. GNN 1 atteint 58\,\%, le MLP 49\,\%.
+  \item \textbf{Chercher coûte trop cher} : le planificateur trouve de bonnes combinaisons, mais
+        au prix d'environ 100 calculs. Une décision apprise est plus rentable.
+\end{enumerate}\par}
+\end{minipage}
+
+\vfill
+{\color{gris}\rule{\linewidth}{0.5pt}}\par\vspace{0.5mm}
+\begin{minipage}[c]{0.88\linewidth}
+{\fontsize{8.5}{10.2}\selectfont\color{encre2}
+\textbf{Limites.} Une graine d'entraînement par réseau et 100 assemblages de test : les écarts
+entre GNN 1, GNN 2 et MLP sont proches de l'erreur type. L'oracle estime la borne sans la
+prouver. Tps est un indicateur : le temps réel inclut le mailleur.\\
+\textbf{Données.} Graines de test 600000 à 600099, configuration v3 gelée après calibration.
+Éléments finis P1 (scikit-fem), maillage Gmsh, PyTorch. Détails : \texttt{docs/comparaison\_finale.md}.\par}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.1\linewidth}\raggedleft
+% À retirer si le dépôt n'est pas public
+\qrcode[height=12mm]{https://github.com/hadFares/RL-FEM}
+\end{minipage}
+
+\end{document}
