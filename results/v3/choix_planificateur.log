@@ -1,0 +1,32 @@
+21:06:17 20/100 assemblages (44 s)
+21:06:54 40/100 assemblages (80 s)
+21:07:30 60/100 assemblages (117 s)
+21:08:08 80/100 assemblages (155 s)
+21:08:44 100/100 assemblages (191 s)
+{
+ "graines": [
+  500000,
+  500099
+ ],
+ "assemblages": 100,
+ "critere": "r effectif moyen",
+ "r_effectif_moyen": {
+  "uniforme|2 mm": -0.2772260814174772,
+  "uniforme|4 mm": -0.4397626420403298,
+  "planificateur|8 mm|20": -0.50837529845291,
+  "planificateur|8 mm|10": -0.5372749271197621,
+  "planificateur|8 mm|5": -0.6264757368497654,
+  "planificateur|un nœud|40": -0.7660763771488888,
+  "uniforme|8 mm": -0.8541571872238193,
+  "planificateur|un nœud|20": -0.9599128727420596,
+  "planificateur|8 mm|40": -1.0230696186419477,
+  "planificateur|un nœud|10": -1.3158719050593217,
+  "planificateur|un nœud|5": -1.6693977344236017,
+  "uniforme|un nœud": -2.257901843555727
+ },
+ "meilleur_planificateur": {
+  "depart": "8 mm",
+  "budget": 20
+ },
+ "meilleur_uniforme": "2 mm"
+}

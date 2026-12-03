@@ -6,22 +6,22 @@
  "assemblages": 100,
  "critere": "r effectif moyen",
  "r_effectif_moyen": {
-  "uniforme|4 mm": -0.1683934583510592,
-  "uniforme|2 mm": -0.19018476195139666,
-  "planificateur|8 mm|5": -0.30045511610553083,
-  "planificateur|8 mm|10": -0.313929121865256,
-  "uniforme|8 mm": -0.36059390852480094,
-  "planificateur|8 mm|20": -0.41292962327725635,
-  "planificateur|un nœud|40": -0.6483217273833121,
-  "planificateur|un nœud|20": -0.6822704416939236,
-  "planificateur|un nœud|10": -0.8447682573156439,
-  "planificateur|un nœud|5": -0.9229052258122197,
-  "planificateur|8 mm|40": -0.9423843056143194,
-  "uniforme|un nœud": -1.2659937073146277
+  "uniforme|2 mm": -0.2772260814174772,
+  "uniforme|4 mm": -0.4397626420403298,
+  "planificateur|8 mm|20": -0.50837529845291,
+  "planificateur|8 mm|10": -0.5372749271197621,
+  "planificateur|8 mm|5": -0.6264757368497654,
+  "planificateur|un nœud|40": -0.7660763771488888,
+  "uniforme|8 mm": -0.8541571872238193,
+  "planificateur|un nœud|20": -0.9599128727420596,
+  "planificateur|8 mm|40": -1.0230696186419477,
+  "planificateur|un nœud|10": -1.3158719050593217,
+  "planificateur|un nœud|5": -1.6693977344236017,
+  "uniforme|un nœud": -2.257901843555727
  },
  "meilleur_planificateur": {
   "depart": "8 mm",
-  "budget": 5
+  "budget": 20
  },
- "meilleur_uniforme": "4 mm"
+ "meilleur_uniforme": "2 mm"
 }

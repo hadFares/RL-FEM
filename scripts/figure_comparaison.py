@@ -6,6 +6,8 @@ Le meilleur planificateur et le meilleur uniforme sont ceux de results/v3/choix_
 de results/v3/planificateur.json (jeu de test, scripts/comparer_planificateur.py). La politique RL
 apparaît quand ce fichier en contient (comparer_planificateur.py lancé avec --actions-rl).
 
+Le MLP par plaque apparaît quand chaque assemblage a une ligne « mlp » (scripts/ajouter_politique.py).
+
 Écrit figures/v3/comparaison_finale.png et results/v3/comparaison_finale.json.
 Lancer avec : uv run python scripts/figure_comparaison.py
 """
@@ -29,6 +31,7 @@ from comparer_planificateur import AQUA, GRID, INK, INK2, NEUTRAL, ORANGE, _styl
 from config import figures_dir, load_config, results_dir  # noqa: E402
 
 DARK = "#4d4d4d"   # maillage fin : gris foncé (référence, pas une série de couleur)
+VIOLET = "#8e5bd6"  # MLP par plaque (scripts/ajouter_politique.py --nom mlp)
 
 
 def collect(rows, choice, rc) -> list[dict]:
@@ -49,6 +52,8 @@ def collect(rows, choice, rc) -> list[dict]:
     ]
     if all("rl" in r for r in rows):
         methods.append(("politique RL (GNN)", ORANGE, entries(lambda r: r["rl"])))
+    if all("mlp" in r for r in rows):
+        methods.append(("politique RL (MLP par plaque)", VIOLET, entries(lambda r: r["mlp"])))
     out = []
     for name, color, es in methods:
         pen = [rc["alpha"] * e["tps_cumule"] + rc["beta"] * e["err"] + rc["gamma"] * e["seuil"] for e in es]

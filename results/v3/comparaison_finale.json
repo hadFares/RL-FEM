@@ -1,11 +1,11 @@
 {
  "choix (calibration)": {
   "depart": "8 mm",
-  "budget": 5,
-  "uniforme": "4 mm"
+  "budget": 20,
+  "uniforme": "2 mm"
  },
  "assemblages_test": 100,
- "depassements_reels": 132,
+ "depassements_reels": 180,
  "methodes": [
   {
    "methode": "maillage fin (1 mm partout)",
@@ -16,9 +16,9 @@
     1.0
    ],
    "secondes_q": [
-    0.6166797232508543,
-    0.6596552060000249,
-    0.736936383500506
+    0.6199726907507284,
+    0.6940985080000246,
+    0.7799735614953534
    ],
    "err_K": 0.0,
    "manques": 0,
@@ -26,40 +26,58 @@
    "penalite_effective": 1.0
   },
   {
-   "methode": "meilleur planificateur\n(départ 8 mm, budget 5)",
-   "resolutions": 5.0,
+   "methode": "meilleur planificateur\n(départ 8 mm, budget 20)",
+   "resolutions": 20.0,
    "tps_cumule_q": [
-    0.0341801531607384,
-    0.03631565845828524,
-    0.03839561242176203
+    0.17472877498961054,
+    0.1901533991312996,
+    0.21451250932939336
    ],
    "secondes_q": [
-    0.2906501799961916,
-    0.3081021019970649,
-    0.32928191024439
+    1.2763855052107829,
+    1.4037560100005066,
+    1.5115967084930162
    ],
-   "err_K": 0.32479444811122976,
-   "manques": 5,
-   "verdict_juste": 0.95,
-   "penalite_effective": 0.2900186916318308
+   "err_K": 0.2705976747920984,
+   "manques": 3,
+   "verdict_juste": 0.97,
+   "penalite_effective": 0.45186782122224467
   },
   {
-   "methode": "meilleur uniforme (4 mm partout)",
+   "methode": "meilleur uniforme (2 mm partout)",
    "resolutions": 1.0,
    "tps_cumule_q": [
-    0.02409949015375026,
-    0.024783279655862998,
-    0.025301284017231137
+    0.1423922682875816,
+    0.14392572581388335,
+    0.14494758700947813
    ],
    "secondes_q": [
-    0.0695419192488771,
-    0.0744007960001909,
-    0.07976266224977735
+    0.1550151179981185,
+    0.16739615050028078,
+    0.18589190975035308
    ],
-   "err_K": 0.18935643074800923,
-   "manques": 2,
-   "verdict_juste": 0.98,
-   "penalite_effective": 0.16735126173278553
+   "err_K": 0.061589026668996086,
+   "manques": 0,
+   "verdict_juste": 1.0,
+   "penalite_effective": 0.24554664671238582
+  },
+  {
+   "methode": "politique RL (MLP par plaque)",
+   "resolutions": 1.0,
+   "tps_cumule_q": [
+    0.03350271047233709,
+    0.04510801979098255,
+    0.05566336232648593
+   ],
+   "secondes_q": [
+    0.09411831550096394,
+    0.111508046000381,
+    0.1346931437474268
+   ],
+   "err_K": 0.09983803412466832,
+   "manques": 1,
+   "verdict_juste": 0.99,
+   "penalite_effective": 0.17723095741387662
   }
  ]
 }

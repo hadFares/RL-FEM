@@ -55,7 +55,11 @@ Une **combinaison** (ou action) donne un niveau à chaque plaque, par exemple
 ### La note d'une combinaison
 La récompense du projet ([src/env.py](../src/env.py), [docs/recompense.md](recompense.md)) :
 
-  **r = −(α · Tps + β · Err + γ · Seuil)**,  avec α = 1, β = 30, γ = 2
+  **r = −(α · Tps + β · Err + γ · Seuil)**,  avec α = 1, β = 10, γ = 30
+
+Ce sont les poids de la configuration gelée après la calibration v3 (`config/v3.json`, empreinte
+`bde915c09e`). La première version de ce document utilisait les poids d'avant la calibration
+(β = 30, γ = 2) ; tous les résultats ci-dessous ont été recalculés avec les poids gelés.
 
 - **Tps** = (N / N_f)^(3/2) : le coût de calcul, où N est le nombre de nœuds du maillage et N_f
   celui du maillage fin. Il vaut 1 pour le maillage fin.
@@ -167,11 +171,15 @@ la manière de juger qu'un voisin est meilleur.**
   combinaison.
 - À chaque pas, il évalue les 48 voisins (12 plaques × 4 autres niveaux), en raffinant **ou en
   simplifiant**.
-- Il part de plusieurs départs (les 5 combinaisons uniformes, plus celle du GNN) et garde le
-  meilleur résultat.
-- Validé contre la recherche exhaustive à 5 plaques : il trouve l'optimum exact dans 100 % des
-  cas avec les poids de départ, en environ 330 résolutions au lieu de 3 125. À 12 plaques, il fait
-  environ 2 000 résolutions par assemblage.
+- Il part de plusieurs départs et garde le meilleur résultat. Sur le jeu de test : les
+  uniformes 2, 4 et 8 mm, plus l'action de chaque GNN, soit environ 1 900 résolutions par
+  assemblage.
+- Validé contre la recherche exhaustive à 5 plaques, avec les poids gelés : il retrouve 99,96 % de
+  la marge et l'optimum exact dans 19 cas sur 20, en environ 330 résolutions au lieu de 3 125.
+
+Sur les 100 assemblages de test, il obtient r = −0,099 (−0,105 quand ses actions sont résolues
+à nouveau sur une autre machine) : c'est l'estimation de la borne supérieure de la récompense,
+détaillée dans [comparaison_finale.md](comparaison_finale.md), section 3.
 
 Il **triche volontairement** : si on a la solution fine, on n'a plus besoin de modèle simplifié.
 Il est inutilisable en pratique. Il sert de **plafond** : le meilleur résultat qu'on puisse
@@ -305,7 +313,7 @@ Par exemple, avec un budget de 5, le planificateur a droit à la résolution de 
 #### Pourquoi un budget
 Sans limite, le glouton continue tant qu'un raffinement rapporte plus qu'il ne coûte, d'après
 sa propre estimation. Sur les assemblages de test, cela représente une centaine de résolutions
-ou plus, soit 12 à 17 s, contre 0,66 s pour le maillage fin. Le budget sert à deux choses :
+ou plus, soit 11 à 18 s, contre 0,69 s pour le maillage fin. Le budget sert à deux choses :
 - **borner le coût** de la recherche, pour qu'il reste comparable aux autres méthodes ;
 - **régler le compromis coût / qualité** : peu de budget donne une recherche bon marché mais un
   choix médiocre, beaucoup de budget un bon choix mais une recherche très chère. En faisant
@@ -340,9 +348,9 @@ grandeur :
 
 #### Ce qui s'est passé sur le jeu de test
 Avec les budgets 5 à 40, la recherche s'est arrêtée **à cause du budget** pour presque tous les
-assemblages (au moins 96 sur 100, quel que soit le départ) : elle avait encore des raffinements
+assemblages (au moins 93 sur 100, quel que soit le départ) : elle avait encore des raffinements
 jugés utiles à faire. Sans budget, elle s'est arrêtée seule les 100 fois, après une médiane de
-112 résolutions (départ 8 mm) ou 182 (départ un nœud). Le budget est donc bien le facteur qui
+101 résolutions (départ 8 mm) ou 172 (départ un nœud). Le budget est donc bien le facteur qui
 limite la qualité, et le coût de la recherche lui est directement proportionnel.
 
 ### 7.4 Un exemple illustratif
@@ -379,21 +387,26 @@ dissipateur, un nœud ailleurs. Résolutions : 1 + 4 + 4 + 4 + 4 = 17, sans aucu
 
 ### 7.5 Une trace réelle
 
-Assemblage 600000 (12 plaques, 6 composants, 10 plaques candidates), départ en un nœud, sans
-budget :
+Assemblage 600000 (12 plaques, 6 composants), départ en un nœud, sans budget :
 
-| Tour | Pas fait | Gain |
-|---|---|---|
-| 1 | plaque 2 : 4 → 3 | 0,336 |
-| 2 | plaque 8 : 4 → 3 | 0,214 |
-| 3 | plaque 7 : 4 → 3 | 0,169 |
-| 4 | plaque 2 : 3 → 2 | 0,126 |
-| … | … | de plus en plus petits |
-| 24 | plaque 6 : 3 → 2 | 0,0008 |
+| Tour | Pas fait | Gain | dont seuil estimé (γ · Seuil) |
+|---|---|---|---|
+| 1 | plaque 7 : 4 → 3 | 1,514 | 1,442 |
+| 2 | plaque 7 : 3 → 2 | 0,318 | 0,298 |
+| 3 | plaque 7 : 2 → 1 | 0,188 | 0,176 |
+| 4 | plaque 2 : 4 → 3 | 0,168 | 0,069 |
+| 5 | plaque 8 : 4 → 3 | 0,100 | 0,031 |
+| … | … | de plus en plus petits | |
+| 22 | dernier raffinement | 0,003 | 0,0004 |
 
 Les gains **décroissent** à chaque pas : c'est le comportement typique d'un glouton. Les premiers
 raffinements corrigent de grosses erreurs pour presque rien, les derniers corrigent des miettes.
-Cette recherche a demandé 234 résolutions (environ 14 s).
+Avec γ = 30, ce sont d'abord les **verdicts de seuil** qui guident la recherche : les trois
+premiers pas raffinent la même plaque, qui porte un composant à 3,5 K au-dessus de sa T_crit
+(verdict « dépasse » en jeu ; tous les autres composants sont à plus de 9 K sous la leur). Cette
+recherche a demandé 216 résolutions (environ 12 s). Elle s'arrête sur
+`(2, 2, 1, 4, 3, 1, 3, 0, 1, 3, 2, 4)`, qui ne diffère de l'action de l'oracle que sur 2 plaques
+sur 12, sans avoir jamais vu la solution fine.
 
 ---
 
@@ -438,20 +451,22 @@ Pour une méthode à une seule résolution (maillage uniforme, politique RL), r 
 
 ### 9.2 Effet du départ et du budget (jeu de test)
 
-Coûts : médianes. Erreur et r : moyennes. 132 composants dépassent réellement leur T_crit.
+Coûts : médianes. Erreur et r : moyennes. Sur 522 composants, 180 dépassent réellement leur
+T_crit. « r (action seule) » note la combinaison finale comme si on la connaissait d'avance ;
+« r effectif » compte le coût de toute la recherche (section 8.3).
 
-| Méthode | Tps cumulé | Temps réel | Erreur | r (action seule) | Manqués |
-|---|---|---|---|---|---|
-| Départ un nœud, budget 5 | 0,005 | 0,26 s | 1,14 K | −0,906 | 15 |
-| Départ un nœud, budget 40 | 0,098 | 2,30 s | 0,53 K | −0,420 | 4 |
-| Départ un nœud, sans budget | 6,2 | 17 s | 0,16 K | −0,205 | 1 |
-| **Départ 8 mm, budget 5** | 0,036 | 0,31 s | 0,33 K | −0,262 | 5 |
-| Départ 8 mm, budget 20 | 0,193 | 1,35 s | 0,24 K | −0,200 | 2 |
-| Départ 8 mm, budget 40 | 0,627 | 3,05 s | 0,16 K | −0,154 | 1 |
-| Départ 8 mm, sans budget | 4,9 | 12 s | 0,07 K | **−0,124** | 1 |
-| Tout uniforme à 4 mm | 0,025 | 0,07 s | 0,19 K | −0,167 | 2 |
-| Tout uniforme à 2 mm | 0,144 | 0,16 s | 0,06 K | −0,189 | 1 |
-| Maillage fin | 1 | 0,66 s | 0 | −1 | 0 |
+| Méthode | Résolutions | Tps cumulé | Temps réel | Erreur | r (action seule) | r effectif | Manqués |
+|---|---|---|---|---|---|---|---|
+| Départ un nœud, budget 5 | 5 | 0,005 | 0,27 s | 1,18 K | −1,478 | −1,482 | 19 |
+| Départ un nœud, budget 40 | 40 | 0,104 | 2,39 s | 0,63 K | −0,550 | −0,729 | 6 |
+| Départ un nœud, sans budget | 172 | 5,9 | 18 s | 0,17 K | −0,174 | −7,89 | 0 |
+| Départ 8 mm, budget 5 | 5 | 0,036 | 0,32 s | 0,34 K | −0,504 | −0,532 | 6 |
+| **Départ 8 mm, budget 20** | 20 | 0,190 | 1,40 s | 0,27 K | −0,255 | **−0,452** | 3 |
+| Départ 8 mm, budget 40 | 40 | 0,645 | 3,20 s | 0,19 K | −0,170 | −0,920 | 1 |
+| Départ 8 mm, sans budget | 101 | 4,3 | 11 s | 0,08 K | **−0,126** | −5,95 | 0 |
+| Tout uniforme à 2 mm | 1 | 0,144 | 0,17 s | 0,06 K | −0,246 | **−0,246** | 0 |
+| Tout uniforme à 4 mm | 1 | 0,025 | 0,08 s | 0,19 K | −0,371 | −0,371 | 6 |
+| Maillage fin | 1 | 1 | 0,69 s | 0 | −1 | −1 | 0 |
 
 ![Coût de la recherche selon le départ et le budget](../figures/v3/planificateur_couts.png)
 
@@ -501,9 +516,9 @@ payer pour trouver la bonne.
 
 | Courbe | Tps |
 |---|---|
-| bleu pointillé (un nœud, action choisie seule) | 0,0013 |
-| bleu plein (un nœud, toute la recherche) | 0,0052 |
-| vert pointillé (8 mm, action choisie seule) | 0,0081 |
+| bleu pointillé (un nœud, action choisie seule) | 0,0012 |
+| bleu plein (un nœud, toute la recherche) | 0,005 |
+| vert pointillé (8 mm, action choisie seule) | 0,0080 |
 | vert plein (8 mm, toute la recherche) | 0,036 |
 
 Ce qu'on lit :
@@ -514,13 +529,13 @@ Ce qu'on lit :
   l'est aussi.
 
 **Pourquoi le départ à 8 mm est quand même retenu.** Le panneau de gauche ne montre que le coût.
-La qualité est dans le panneau de droite : au budget 5, l'erreur moyenne vaut 1,14 K avec le
-départ un nœud et 0,33 K avec le départ à 8 mm. Le départ à 8 mm paie un peu plus cher mais
-donne une réponse environ 3 fois plus précise : son r effectif est bien meilleur (section 9.3).
+La qualité est dans le panneau de droite : au budget 5, l'erreur moyenne vaut 1,18 K avec le
+départ un nœud et 0,34 K avec le départ à 8 mm. Le départ à 8 mm paie un peu plus cher mais
+donne une réponse environ 3,5 fois plus précise : son r effectif est bien meilleur (section 9.3).
 
 **Deux détails de lecture :**
 - le panneau du **temps réel** (au milieu) ne montre que « toute la recherche ». L'action choisie
-  seule y coûterait environ 0,05 à 0,07 s, une seule résolution ;
+  seule y coûterait environ 0,05 à 0,08 s, une seule résolution ;
 - dans le panneau **erreur contre coût** (à droite), le point plein et le point creux d'un même
   budget sont **à la même hauteur** : c'est la même combinaison finale, donc la même erreur.
   Seule leur position horizontale change, selon qu'on compte toute la recherche ou seulement
@@ -530,39 +545,55 @@ donne une réponse environ 3 fois plus précise : son r effectif est bien meille
 
 | Méthode | r effectif |
 |---|---|
-| Tout uniforme à 4 mm | **−0,168** |
-| Tout uniforme à 2 mm | −0,190 |
-| **Planificateur, départ 8 mm, budget 5** | **−0,300** ← meilleur planificateur |
-| Planificateur, départ 8 mm, budget 10 | −0,314 |
-| Planificateur, départ 8 mm, budget 20 | −0,413 |
-| Planificateur, départ un nœud, budget 40 | −0,648 |
+| **Tout uniforme à 2 mm** | **−0,277** ← meilleur uniforme |
+| Tout uniforme à 4 mm | −0,440 |
+| **Planificateur, départ 8 mm, budget 20** | **−0,508** ← meilleur planificateur |
+| Planificateur, départ 8 mm, budget 10 | −0,537 |
+| Planificateur, départ 8 mm, budget 5 | −0,626 |
+| Planificateur, départ un nœud, budget 40 | −0,766 |
+| Planificateur, départ 8 mm, budget 40 | −1,023 |
 | Maillage fin | −1,000 |
+
+Avec les anciens poids (β = 30, γ = 2), le meilleur planificateur était le budget 5 et le meilleur
+uniforme 4 mm. Avec γ = 30, rater un verdict de seuil coûte plus cher : il faut plus de
+résolutions pour s'en protéger, et le maillage uniforme doit être plus fin.
 
 ### 9.4 Comparaison finale (jeu de test)
 
-| | Maillage fin | Meilleur planificateur (8 mm, budget 5) | Uniforme 4 mm | Politique RL |
-|---|---|---|---|---|
-| Résolutions | 1 | 5 | 1 | 1 |
-| Tps cumulé | 1 | 0,036 | 0,025 | à venir |
-| Temps réel | 0,66 s | 0,31 s | 0,07 s | à venir |
-| Erreur moyenne | 0 K | 0,32 K | 0,19 K | à venir |
-| Dépassements manqués (sur 132) | 0 | 5 | 2 | à venir |
-| Verdicts justes | 100 % | 95 % | 98 % | à venir |
-| Pénalité effective −r | 1,000 | 0,290 | **0,167** | à venir |
+Le planificateur est comparé ici aux autres méthodes du projet, toutes mesurées de la même façon.
+Le détail (méthodes, borne de l'oracle, limites) est dans
+[comparaison_finale.md](comparaison_finale.md).
 
-![Comparaison finale](../figures/v3/comparaison_finale.png)
+| | Résolutions | Coût (Tps cumulé, moyenne) | Erreur | Manqués (sur 180) | Pénalité effective −r |
+|---|---|---|---|---|---|
+| Oracle (solution fine) | ≈ 1 900 | — | 0,12 K | 0 | 0,105 (action seule) |
+| GNN : professeur + PPO | 1 | 0,049 | 0,11 K | 0 | **0,156** |
+| GNN : PPO seul | 1 | 0,040 | 0,14 K | 1 | 0,164 |
+| MLP par plaque | 1 | 0,046 | 0,10 K | 1 | 0,177 |
+| Heuristique H1 | 1 | 0,063 | 0,11 K | 1 | 0,193 |
+| Tout uniforme à 2 mm | 1 | 0,144 | 0,06 K | 0 | 0,246 |
+| **Planificateur (8 mm, budget 20)** | 20 | 0,218 | 0,27 K | 3 | 0,452 |
+| Maillage fin | 1 | 1 | 0 | 0 | 1,000 |
+
+![Part du gain possible récupérée par chaque méthode](../figures/v3/affiche/part_de_la_marge.png)
+
+![Coût, erreur et surchauffes ratées](../figures/v3/affiche/cout_erreur_securite.png)
 
 ### 9.5 Ce qu'on en retient
-1. **Partir de 8 mm divise l'erreur par 2 à 3** à budget égal, par rapport au départ en un nœud.
-2. **Le planificateur trouve des combinaisons meilleures que tout maillage uniforme**
-   (r = −0,124 sans budget, contre −0,167 pour le meilleur uniforme), sans jamais voir la
-   solution fine. Mailler finement **seulement certaines plaques** est donc payant.
-3. **Mais la recherche coûte plus qu'elle ne rapporte.** Dès 10 résolutions, elle prend autant de
-   temps réel que le maillage fin. Le meilleur planificateur (budget 5) reste battu par le simple
-   « 4 mm partout » sur tous les critères.
-4. **Ce qu'on attend de la politique RL** : avec une seule résolution, elle n'apportera quelque
-   chose que si elle fait mieux que « 4 mm partout » (erreur inférieure à 0,19 K, moins de
-   2 dépassements manqués sur 132). Le point 2 montre qu'une telle combinaison existe.
+1. **Partir de 8 mm divise l'erreur par 2 à 3,5** à budget égal, par rapport au départ en un
+   nœud.
+2. **Le planificateur sait trouver de bonnes combinaisons sans la solution fine.** Sans budget,
+   sa combinaison finale vaut r = −0,126 : bien mieux que tout maillage uniforme (−0,246 pour
+   2 mm), mieux que la meilleure politique RL (−0,156) et proche de l'oracle (−0,105). Son
+   estimation de l'erreur et du seuil, faite en comparant deux maillages, fonctionne.
+3. **Mais la recherche coûte plus qu'elle ne rapporte.** Pour y arriver, il faut une centaine de
+   résolutions : un Tps cumulé de 4,3 (plus que le maillage fin) et 11 s de calcul contre 0,69 s.
+   Dès 10 résolutions, la recherche prend autant de temps réel que le maillage fin. Le meilleur
+   réglage choisi sur la calibration (budget 20) reste battu par le simple « 2 mm partout ».
+4. **Réponse à la question de la section 1.** Les politiques apprises font en **une seule
+   résolution** presque aussi bien que le planificateur avec une centaine : la GNN professeur +
+   PPO atteint −0,156, contre −0,126 pour le planificateur sans budget, pour un coût environ
+   100 fois plus faible (Tps cumulé : médiane 0,040 contre 4,3). Ici, apprendre à décider en une fois est plus rentable que chercher.
 
 ---
 
@@ -608,17 +639,21 @@ res.stop            # "gain", "budget" ou "fin"
 |---|---|---|
 | `uv run python scripts/comparer_planificateur.py` | les deux départs × tous les budgets, uniformes et maillage fin, sur le jeu de test → `results/v3/planificateur.json`, `figures/v3/planificateur_couts.png` | ~15 min |
 | `uv run python scripts/choisir_planificateur.py` | choix du meilleur planificateur et du meilleur uniforme sur la calibration → `results/v3/choix_planificateur.json` | ~4 min |
-| `uv run python scripts/figure_comparaison.py` | comparaison finale → `figures/v3/comparaison_finale.png`, `results/v3/comparaison_finale.json` | quelques secondes |
+| `uv run python scripts/ajouter_politique.py --nom <nom> --actions <fichier.json>` | ajoute une méthode à une résolution (oracle, H1, GNN, MLP) à `results/v3/planificateur.json` | ~30 s |
+| `uv run python scripts/figures_affiche.py` | figures de la comparaison finale → `figures/v3/affiche/`, `results/v3/affiche/tableau.csv` | quelques secondes |
+| `uv run python scripts/figure_comparaison.py` | figure détaillée planificateur / uniforme / maillage fin / MLP → `figures/v3/comparaison_finale.png` | quelques secondes |
 | `uv run pytest tests/test_planificateur.py` | 9 tests, dont un qui vérifie que le planificateur fonctionne même quand les fonctions de la solution fine sont rendues inutilisables | ~15 s |
 
-### 11.3 Ajouter la politique RL
+### 11.3 Ajouter une politique
 
-Quand une politique v3 sera entraînée, il suffit d'écrire ses actions sur le jeu de test dans un
-fichier JSON `{"600000": [niveau de chaque plaque], "600001": [...], ...}`, puis :
+Il suffit d'écrire ses actions sur le jeu de test dans un fichier JSON
+`{"600000": [niveau de chaque plaque], "600001": [...], ...}`, puis :
 
 ```
-uv run python scripts/comparer_planificateur.py --actions-rl actions_rl.json
-uv run python scripts/figure_comparaison.py
+uv run python scripts/ajouter_politique.py --nom ma_politique --actions actions.json
 ```
 
-La politique RL apparaît alors en orange sur les deux figures.
+Les actions utilisées dans la comparaison finale sont dans `results/v3/affiche/` (oracle, H1,
+GNN) et `results/v3/mlp/actions_test_graine_1.json` (MLP, calculées sans torch par
+`scripts/actions_mlp_numpy.py`). Pour qu'une nouvelle méthode apparaisse sur les figures, il faut
+l'ajouter à la liste `METHODES` de `scripts/figures_affiche.py`.

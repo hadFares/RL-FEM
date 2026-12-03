@@ -1,0 +1,4 @@
+maillage fin (1 mm partout)                   rés.    1  Tps 1.0000  0.694 s  err 0.000 K  manqués   0  verdicts 100%  −r eff 1.000
+meilleur planificateur (départ 8 mm, budget 20) rés.   20  Tps 0.1902  1.404 s  err 0.271 K  manqués   3  verdicts 97%  −r eff 0.452
+meilleur uniforme (2 mm partout)              rés.    1  Tps 0.1439  0.167 s  err 0.062 K  manqués   0  verdicts 100%  −r eff 0.246
+politique RL (MLP par plaque)                 rés.    1  Tps 0.0451  0.112 s  err 0.100 K  manqués   1  verdicts 99%  −r eff 0.177
