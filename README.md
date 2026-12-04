@@ -17,8 +17,8 @@ where it changes the engineering decision: *does any component exceed its critic
 
 **What this repository does.** It is a **proof of concept on a simplified 2D benchmark**: thin
 plates carrying heat-dissipating components, cooled by air, with one mesh size to choose per
-plate. A policy trained with reinforcement learning reads the assembly as a graph and picks all
-mesh sizes in one shot, **without running any solve to decide**. The next step is 3D CAD
+plate. A policy trained with reinforcement learning (best: a graph neural network over the plate
+contacts) picks all mesh sizes in one shot, **without running any solve to decide**. The next step is 3D CAD
 assemblies with richer idealization choices.
 
 **Main result.** On 100 unseen test assemblies (10–12 plates, up to 5¹² ≈ 244 million mesh
@@ -74,9 +74,14 @@ assemblies by a rule fixed in advance (Thresh must carry at least a third of the
 
 - **One decision per assembly** (contextual bandit): the policy outputs one of 5 levels per plate
   from a per-plate categorical distribution, then a single solve gives the reward.
-- **State: the contact graph.** Plates are nodes with 24 physical features (geometry, material,
-  components and power density, local convection, margin to the critical temperature); edges are
-  weighted by contact length.
+- **State.** Every plate is described by the same 24 physical features (geometry, material,
+  components and power density, local convection, margin to the critical temperature). The two
+  learned policies differ in how they see the neighbours:
+  - the **GNN** reads the contact graph (plates as nodes, edges weighted by contact length) and
+    learns by message passing how neighbouring plates interact;
+  - the **per-plate MLP** decides for each plate on its own, with 5 hand-crafted neighbourhood
+    features instead of the graph (distance to the nearest plate carrying a component, power and
+    danger level of the neighbours, contact-weighted conductance of the neighbours).
 - **Training:** PPO on 2,000 generated assemblies, 8 sampled mesh choices for each of 16
   assemblies per iteration, solves in parallel and cached. CPU only: PPO from scratch takes
   43 minutes on a 12-core machine.
