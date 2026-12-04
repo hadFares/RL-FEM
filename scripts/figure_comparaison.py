@@ -69,7 +69,7 @@ def collect(rows, choice, rc) -> list[dict]:
 
 
 def _level_name(key: str) -> str:
-    from mesh import level_names, level_sizes
+    from problem.mesh import level_names, level_sizes
     return level_names(level_sizes(load_config()))[int(key)]
 
 

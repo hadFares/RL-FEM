@@ -1,4 +1,4 @@
-"""T6 : graphe de contact et entrées de la GNN (src/graph.py).
+"""T6 : graphe de contact et entrées de la GNN (src/learning/graph.py).
 
 Lancer avec : uv run pytest tests/test_graph.py
 """
@@ -6,10 +6,10 @@ Lancer avec : uv run pytest tests/test_graph.py
 import numpy as np
 import pytest
 
-from assembly import LENGTH_UNIT
+from problem.assembly import LENGTH_UNIT
 from config import load_config
-from generator import generate_assembly
-from graph import FEATURES, build_graph, diameter, mean_h
+from problem.generator import generate_assembly
+from learning.graph import FEATURES, build_graph, diameter, mean_h
 
 
 def _features(asm):

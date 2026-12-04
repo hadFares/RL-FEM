@@ -26,10 +26,10 @@ import time  # noqa: E402
 
 import numpy as np  # noqa: E402
 
-import env  # noqa: E402
+from problem import env  # noqa: E402
 from config import load_config, physics_hash, results_dir, with_n_range  # noqa: E402
-from generator import generate_assembly  # noqa: E402
-from mesh import level_sizes  # noqa: E402
+from problem.generator import generate_assembly  # noqa: E402
+from problem.mesh import level_sizes  # noqa: E402
 
 SEEDS_BENCH = range(9_000_000, 9_000_032)   # disjointes des graines de la v3
 
@@ -79,9 +79,9 @@ def ppo_update_cost(cfg, repeat=3):
     """Durée d'une mise à jour PPO (sans les résolutions) avec des récompenses factices."""
     import torch
 
-    import ppo
-    from graph import build_graph
-    from policy import make_policy
+    from learning import ppo
+    from learning.graph import build_graph
+    from learning.policy import make_policy
 
     torch.set_num_threads(1)
     L, p = len(level_sizes(cfg)), cfg["ppo"]

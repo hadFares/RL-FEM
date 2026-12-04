@@ -1,4 +1,4 @@
-"""Vérifications de l'équation de la chaleur (src/heat.py) sur des assemblages du générateur v3.
+"""Vérifications de l'équation de la chaleur (src/problem/heat.py) sur des assemblages du générateur v3.
 
 Lancer avec : uv run pytest tests/test_heat.py
 """
@@ -8,9 +8,9 @@ import pytest
 from skfem import solve
 
 from config import load_config, with_n_range
-from generator import generate_assembly
-from heat import assemble_heat, heat_balance, triangle_rect_overlap
-from mesh import build_mesh, level_sizes
+from problem.generator import generate_assembly
+from problem.heat import assemble_heat, heat_balance, triangle_rect_overlap
+from problem.mesh import build_mesh, level_sizes
 
 CFG = load_config()
 

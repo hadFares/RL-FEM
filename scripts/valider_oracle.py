@@ -27,9 +27,9 @@ import time  # noqa: E402
 import numpy as np  # noqa: E402
 
 from config import load_config, physics_hash, results_dir, with_n_range  # noqa: E402
-from exhaustive import all_actions  # noqa: E402
-from generator import generate_assembly  # noqa: E402
-from oracle import Evaluator, run_oracle, weight_name, weight_settings  # noqa: E402
+from baselines.exhaustive import all_actions  # noqa: E402
+from problem.generator import generate_assembly  # noqa: E402
+from baselines.oracle import Evaluator, run_oracle, weight_name, weight_settings  # noqa: E402
 
 
 def log(msg):

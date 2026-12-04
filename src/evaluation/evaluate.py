@@ -14,10 +14,15 @@ fausses alertes (M_f <= T_crit < M_g, rapporté aux composants avec M_f <= T_cri
 verdict par assemblage (« au moins un composant dépasse » comme en référence). Écarts appariés
 (chaque GNN contre le meilleur uniforme, H1 et H2) avec erreurs types ; ventilation par n.
 
-Lancer avec : uv run python src/evaluate.py [--processus 7] [--departs 1,2,3] --gnn nom=chemin/model.pt ...
+Lancer avec : uv run python src/evaluation/evaluate.py [--processus 7] [--departs 1,2,3] --gnn nom=chemin/model.pt ...
 Écrit results/v3/eval.json (ou --sortie) et figures/v3/{erreur_cout, niveaux}.png (ou --figures).
 Commande de l'évaluation des deux GNN du projet : docs/rapport_reparation.md, section 8.
 """
+
+if __name__ in ("__main__", "__mp_main__"):  # lancé directement : rendre src/ importable
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import parallel  # noqa: F401  (un seul fil BLAS, avant numpy)
 
@@ -26,17 +31,17 @@ import json
 
 import numpy as np
 
-import baselines
+from baselines import baselines
 from config import ROOT, figures_dir, load_config, physics_hash, results_dir
-from generator import generate_assembly
-from graph import build_graph
-from mesh import level_sizes
-from oracle import Evaluator, run_oracle
+from problem.generator import generate_assembly
+from learning.graph import build_graph
+from problem.mesh import level_sizes
+from baselines.oracle import Evaluator, run_oracle
 
 if __name__ != "__mp_main__":
     import torch
 
-    from policy import make_policy
+    from learning.policy import make_policy
 
 def load_policy(path):
     m = torch.load(path, weights_only=False)

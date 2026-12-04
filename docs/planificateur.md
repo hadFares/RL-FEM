@@ -4,7 +4,7 @@ Ce document explique la méthode du planificateur : l'idée, l'algorithme glouto
 la manière dont il estime l'erreur sans solution fine, ce que coûte sa recherche, et les
 résultats obtenus sur les 100 assemblages de test de la v3.
 
-Code : [src/planificateur.py](../src/planificateur.py). Scripts :
+Code : [src/baselines/planificateur.py](../src/baselines/planificateur.py). Scripts :
 [scripts/comparer_planificateur.py](../scripts/comparer_planificateur.py),
 [scripts/choisir_planificateur.py](../scripts/choisir_planificateur.py),
 [scripts/figure_comparaison.py](../scripts/figure_comparaison.py). Tests :
@@ -53,7 +53,7 @@ Une **combinaison** (ou action) donne un niveau à chaque plaque, par exemple
 `(4, 4, 2, 3, 4, …)`.
 
 ### La note d'une combinaison
-La récompense du projet ([src/env.py](../src/env.py), [docs/recompense.md](recompense.md)) :
+La récompense du projet ([src/problem/env.py](../src/problem/env.py), [docs/recompense.md](recompense.md)) :
 
   **r = −(α · Tps + β · Err + γ · Seuil)**,  avec α = 1, β = 10, γ = 30
 
@@ -166,7 +166,7 @@ erreur passée.
 Deux planificateurs utilisent le même squelette de recherche locale. **Ils ne diffèrent que par
 la manière de juger qu'un voisin est meilleur.**
 
-### 5.1 L'oracle (fait par Fares, [src/oracle.py](../src/oracle.py))
+### 5.1 L'oracle (fait par Fares, [src/baselines/oracle.py](../src/baselines/oracle.py))
 - Il calcule **d'abord le maillage fin**, donc il connaît la **vraie note r** de n'importe quelle
   combinaison.
 - À chaque pas, il évalue les 48 voisins (12 plaques × 4 autres niveaux), en raffinant **ou en

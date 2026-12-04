@@ -1,14 +1,14 @@
-"""Planificateur honnête (src/planificateur.py) : honnêteté, budget, forme des pas, estimation de N_f."""
+"""Planificateur honnête (src/baselines/planificateur.py) : honnêteté, budget, forme des pas, estimation de N_f."""
 
 import numpy as np
 import pytest
 
-import env
-import planificateur as pl
+from problem import env
+from baselines import planificateur as pl
 from config import load_config, with_n_range
-from generator import generate_assembly
-from graph import adjacency
-from mesh import build_mesh, level_sizes
+from problem.generator import generate_assembly
+from learning.graph import adjacency
+from problem.mesh import build_mesh, level_sizes
 
 CFG = load_config()
 CFG_PETIT = with_n_range(CFG, (4, 5))   # petits assemblages : tests rapides

@@ -26,8 +26,8 @@ sys.modules["torch"] = fake
 sys.modules["torch.nn"] = fake.nn
 
 from config import load_config  # noqa: E402
-from generator import generate_assembly  # noqa: E402
-from policy_mlp import build_features  # noqa: E402
+from problem.generator import generate_assembly  # noqa: E402
+from learning.policy_mlp import build_features  # noqa: E402
 
 DTYPES = {"FloatStorage": np.float32, "DoubleStorage": np.float64, "LongStorage": np.int64}
 

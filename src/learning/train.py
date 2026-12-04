@@ -25,13 +25,18 @@ itérations ou budget.minutes_entrainement minutes cumulées ; --iterations et -
 remplacent (--budget-minutes remplace aussi la tranche : un seul lancement). Le PID est écrit dans
 results/v3/train.pid.
 
-Politique : GNN résiduelle (src/policy.py), K = 3 par défaut.
+Politique : GNN résiduelle (src/learning/policy.py), K = 3 par défaut.
 
-Lancer avec : uv run python src/train.py [--resume] [--minutes 55] [--dossier results/v3/ppo] [--graine 0]
+Lancer avec : uv run python src/learning/train.py [--resume] [--minutes 55] [--dossier results/v3/ppo] [--graine 0]
               [--K 3] [--init chemin/model.pt] [--ecart-init 0.1] [--sans-relance]
               [--lr 1e-4] [--entropie 0.01] [--iterations 2000] [--budget-minutes 70]
 Commandes des deux GNN du projet (professeur + PPO, PPO de zéro) : docs/rapport_reparation.md, section 8.
 """
+
+if __name__ in ("__main__", "__mp_main__"):  # lancé directement : rendre src/ importable
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import parallel  # noqa: F401  (un seul fil BLAS, avant numpy)
 
@@ -45,18 +50,18 @@ from pathlib import Path
 
 import numpy as np
 
-import baselines
+from baselines import baselines
 from config import ROOT, load_config, results_dir
-from generator import generate_assembly
-from graph import FEATURES, build_graph
-from mesh import level_sizes
-from oracle import Evaluator
+from problem.generator import generate_assembly
+from learning.graph import FEATURES, build_graph
+from problem.mesh import level_sizes
+from baselines.oracle import Evaluator
 
 if __name__ != "__mp_main__":   # les processus de calcul (spawn) n'ont pas besoin de torch
     import torch
 
-    import ppo
-    from policy import ARCHITECTURES, make_policy
+    from learning import ppo
+    from learning.policy import ARCHITECTURES, make_policy
 
 N_SUIVI = 50          # assemblages d'entraînement suivis (graines 0 à 49)
 EVAL_EVERY = 100      # itérations entre deux mesures de la politique déterministe

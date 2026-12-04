@@ -1,4 +1,4 @@
-"""Générateur v3 (src/generator.py)."""
+"""Générateur v3 (src/problem/generator.py)."""
 
 import math
 
@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from config import load_config
-from generator import DOMAIN, INSULATOR_K, MIN_CONTACT, MIN_SIDE, _overlap, contact_length, generate_assembly
-from graph import adjacency, diameter
+from problem.generator import DOMAIN, INSULATOR_K, MIN_CONTACT, MIN_SIDE, _overlap, contact_length, generate_assembly
+from learning.graph import adjacency, diameter
 
 CFG = load_config()
 GEN = CFG["generateur"]

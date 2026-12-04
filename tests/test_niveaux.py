@@ -6,10 +6,10 @@ import numpy as np
 import pytest
 import torch
 
-import ppo
-from exhaustive import action_index, all_actions
-from mesh import REFERENCE_LEVEL, check_sizes, level_names, level_sizes
-from policy import make_policy
+from learning import ppo
+from baselines.exhaustive import action_index, all_actions
+from problem.mesh import REFERENCE_LEVEL, check_sizes, level_names, level_sizes
+from learning.policy import make_policy
 
 
 @pytest.mark.parametrize("L", [3, 5, 8])

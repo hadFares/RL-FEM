@@ -1,9 +1,9 @@
-"""Entraînement de la politique MLP par plaque (src/policy_mlp.py) sur le problème v3, avec PPO.
+"""Entraînement de la politique MLP par plaque (src/learning/policy_mlp.py) sur le problème v3, avec PPO.
 
 On garde tout ce que Fares a fixé pour la v3 : récompense et réglages PPO de config/v3.json,
-assemblages d'entraînement (graines "entrainement"), briques PPO de src/ppo.py (avantages,
-objectif écrêté) et calcul des récompenses de src/oracle.py (Evaluator : résolutions en
-parallèle, gardées en cache sur disque). src/train.py n'est pas encore passé en v3 : la boucle
+assemblages d'entraînement (graines "entrainement"), briques PPO de src/learning/ppo.py (avantages,
+objectif écrêté) et calcul des récompenses de src/baselines/oracle.py (Evaluator : résolutions en
+parallèle, gardées en cache sur disque). src/learning/train.py n'est pas encore passé en v3 : la boucle
 PPO est donc écrite ici, sur le modèle de train.ppo_iteration.
 
 Une itération PPO :
@@ -18,10 +18,15 @@ Une itération PPO :
      d'entropie garde un peu de hasard, pour continuer à essayer d'autres choix.
 
 Lancer depuis la racine du projet :
-    uv run python src/train_mlp.py [--graine 0] [--sans-voisinage] [--iterations 600] [--minutes 60] [--processus 12]
+    uv run python src/learning/train_mlp.py [--graine 0] [--sans-voisinage] [--iterations 600] [--minutes 60] [--processus 12]
 Sorties dans results/v3/mlp/graine_<g>/ (ou results/v3/mlp/sans_voisinage_graine_<g>/) :
 model.pt (poids du réseau) et train_log.csv (une ligne par itération).
 """
+
+if __name__ in ("__main__", "__mp_main__"):  # lancé directement : rendre src/ importable
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import parallel  # noqa: F401  (un seul fil BLAS par processus : à importer avant numpy)
 
@@ -34,16 +39,16 @@ from pathlib import Path
 import numpy as np
 
 from config import load_config, results_dir
-from generator import generate_assembly
-from mesh import level_sizes
+from problem.generator import generate_assembly
+from problem.mesh import level_sizes
 
 if __name__ != "__mp_main__":  # les processus de calcul (spawn) n'ont besoin ni de torch ni du réseau
     import torch
 
-    import ppo
-    from graph import FEATURES
-    from oracle import Evaluator
-    from policy_mlp import ALL_FEATURES, MLPPolicy, build_features
+    from learning import ppo
+    from learning.graph import FEATURES
+    from baselines.oracle import Evaluator
+    from learning.policy_mlp import ALL_FEATURES, MLPPolicy, build_features
 
 L = len(level_sizes())  # nombre de niveaux de maillage (5 dans config/v3.json)
 

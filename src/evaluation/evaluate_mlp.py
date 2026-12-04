@@ -2,7 +2,7 @@
 
 Avec 10 à 12 plaques et 5 niveaux, il y a jusqu'à 5^12 = 244 millions de choix par assemblage :
 plus de recherche exhaustive. On compare donc le MLP aux bases de comparaison de Fares
-(src/baselines.py), toutes sans solution fine, et, en option, à son oracle (src/oracle.py).
+(src/baselines/baselines.py), toutes sans solution fine, et, en option, à son oracle (src/baselines/oracle.py).
 
 Étapes :
   1. calibration, sur des assemblages de calibration (jamais sur le test) : on choisit le
@@ -11,9 +11,9 @@ plus de recherche exhaustive. On compare donc le MLP aux bases de comparaison de
      niveau par plaque, on résout, et on mesure la récompense et les erreurs.
 
 Méthodes comparées :
-  mlp (<dossier>)   chaque politique MLP entraînée (src/train_mlp.py), niveau le plus probable ;
+  mlp (<dossier>)   chaque politique MLP entraînée (src/learning/train_mlp.py), niveau le plus probable ;
   tout <taille>     le même niveau pour toutes les plaques (5 méthodes) ;
-  heuristique       ta règle écrite à la main (src/benchmark.py) ;
+  heuristique       ta règle écrite à la main (src/evaluation/benchmark.py) ;
   H1 (a, b, c)      règle de Fares : a sur les plaques à composant, b sur leurs voisines, c ailleurs ;
   H2 (...)          règle de Fares à partir d'une résolution « tout un nœud » (une résolution en
                     plus, non comptée dans la récompense) ;
@@ -27,10 +27,15 @@ Toutes les résolutions passent par oracle.Evaluator : calculées en parallèle 
 sur disque (results/cache/v3_<empreinte>/termes/), donc un second lancement est rapide.
 
 Lancer depuis la racine du projet (par défaut : tous les modèles de results/v3/mlp/*/model.pt) :
-    uv run python src/evaluate_mlp.py [--modeles ...] [--oracle 20] [--n-calibration 50] [--processus 12]
+    uv run python src/evaluation/evaluate_mlp.py [--modeles ...] [--oracle 20] [--n-calibration 50] [--processus 12]
 Sorties : results/v3/mlp/evaluation.csv (une ligne par méthode) et
           results/v3/mlp/reglages_calibration.json (réglages choisis à l'étape 1).
 """
+
+if __name__ in ("__main__", "__mp_main__"):  # lancé directement : rendre src/ importable
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import parallel  # noqa: F401  (un seul fil BLAS par processus : à importer avant numpy)
 
@@ -41,14 +46,14 @@ from pathlib import Path
 import numpy as np
 
 from config import load_config, results_dir
-from generator import generate_assembly
-from mesh import level_names, level_sizes
+from problem.generator import generate_assembly
+from problem.mesh import level_names, level_sizes
 
 if __name__ != "__mp_main__":  # les processus de calcul (spawn) n'ont besoin ni de torch ni du réseau
-    import baselines
-    from benchmark import heuristic, write_csv
-    from oracle import Evaluator, run_oracle
-    from policy_mlp import choose_levels, load_mlp
+    from baselines import baselines
+    from evaluation.benchmark import heuristic, write_csv
+    from baselines.oracle import Evaluator, run_oracle
+    from learning.policy_mlp import choose_levels, load_mlp
 
 OUT = results_dir(load_config()) / "mlp"  # dossier des sorties (results/v3/mlp)
 L = len(level_sizes())                    # nombre de niveaux de maillage

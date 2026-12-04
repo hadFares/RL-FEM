@@ -28,9 +28,9 @@ import numpy as np  # noqa: E402
 
 from comparer_planificateur import STARTS, one_resolution, quality, timed_reference  # noqa: E402
 from config import load_config, results_dir  # noqa: E402
-from generator import generate_assembly  # noqa: E402
-from mesh import REFERENCE_LEVEL, level_names, level_sizes  # noqa: E402
-from planificateur import BUDGETS, plan, start_level  # noqa: E402
+from problem.generator import generate_assembly  # noqa: E402
+from problem.mesh import REFERENCE_LEVEL, level_names, level_sizes  # noqa: E402
+from baselines.planificateur import BUDGETS, plan, start_level  # noqa: E402
 
 
 def effective_r(e: dict, rc: dict) -> float:

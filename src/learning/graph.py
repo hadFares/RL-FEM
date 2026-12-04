@@ -19,8 +19,8 @@ from collections import deque
 
 import numpy as np
 
-from assembly import LENGTH_UNIT, Assembly
-from generator import contact_length
+from problem.assembly import LENGTH_UNIT, Assembly
+from problem.generator import contact_length
 
 CM = 10.0  # mm
 H_GRID = 8  # points par côté pour la moyenne de h sur une plaque

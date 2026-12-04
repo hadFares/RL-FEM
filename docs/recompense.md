@@ -9,11 +9,11 @@ et ce qu'il reste à vérifier.
 Toutes les notations du document sont définies ici.
 
 - Un assemblage comporte $n$ pièces (des plaques), numérotées $i = 1, \dots, n$.
-- $T_\infty$ est la température de l'air ambiant (`Assembly.T_inf`, [src/assembly.py](../src/assembly.py)).
+- $T_\infty$ est la température de l'air ambiant (`Assembly.T_inf`, [src/problem/assembly.py](../src/problem/assembly.py)).
 - $T_{\text{crit}}$ est la température critique à ne pas dépasser, fixée pour chaque
   assemblage (`Assembly.T_crit`).
 - L'action est $a = (a_1, \dots, a_n)$, où $a_i$ ∈ {fin, grossier, un nœud}
-  (`FINE`, `COARSE`, `ONE_NODE` dans [src/mesh.py](../src/mesh.py)) est le niveau
+  (`FINE`, `COARSE`, `ONE_NODE` dans [src/problem/mesh.py](../src/problem/mesh.py)) est le niveau
   d'idéalisation choisi pour la pièce $i$.
 - $T_f$ est le champ de température calculé avec toutes les pièces en fin. C'est la
   référence, et il ne dépend pas de $a$.
@@ -211,13 +211,13 @@ graduée remplace le second facteur par $1 - S(M_i^g)$.
 | option | raison |
 | --- | --- |
 | indicateur de seuil seul comme récompense | réagit rarement (signal nul loin du seuil), et ne fait pas de différence entre une petite et une grosse erreur |
-| quantités globales (puissance totale évacuée) | le bilan d'énergie est exact pour tout maillage ($v = 1$ est une fonction test P1, cf. `heat_balance` dans [src/heat.py](../src/heat.py)) : même valeur pour toutes les actions |
+| quantités globales (puissance totale évacuée) | le bilan d'énergie est exact pour tout maillage ($v = 1$ est une fonction test P1, cf. `heat_balance` dans [src/problem/heat.py](../src/problem/heat.py)) : même valeur pour toutes les actions |
 | moyenne par pièce comme quantité suivie | un modèle à un nœud représente une moyenne, donc regrouper serait presque toujours bon marché ; le max ne l'autorise que si la pièce est presque isotherme |
 | élévation $T - T_\infty$ au lieu de $T$ | inutile : comparer $\max(T - T_\infty)$ à $T_{\text{crit}} - T_\infty$ revient à comparer $\max T$ à $T_{\text{crit}}$, et $T_\infty$ s'annule dans $T_f - T_g$. Elle ne servirait que pour une erreur relative, car une température en °C ou en K contient un décalage arbitraire |
 
 ## 8. Le seuil doit être atteignable : calibrer le générateur
 
-Notations de cette section, tirées de [src/heat.py](../src/heat.py) :
+Notations de cette section, tirées de [src/problem/heat.py](../src/problem/heat.py) :
 
 - $k_i$ est la conductivité de la pièce $i$ et $e_i$ son épaisseur ;
 - $h > 0$ est le coefficient de convection ;
@@ -245,7 +245,7 @@ alors que $T_{\text{crit}} - T_\infty \ge 20$ K (`DT_CRIT_RANGE = (20, 80)`) : S
 valait toujours zéro. Le principe du maximum n'est pas garanti exactement pour la
 solution P1, mais elle ne s'en écarte pas d'un facteur 20.
 
-**État actuel : réglé.** [src/generator.py](../src/generator.py) tire maintenant une
+**État actuel : réglé.** [src/problem/generator.py](../src/problem/generator.py) tire maintenant une
 puissance totale de source `POWER_RANGE = (0.2, 5.0)` W (avec $q = P / \text{aire}$)
 et `DT_CRIT_RANGE = (15.0, 60.0)`. Le seuil est dépassé dans environ 45 % des
 assemblages (voir [reglage_generateur.md](reglage_generateur.md)). Seules 7 % des

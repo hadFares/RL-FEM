@@ -1,4 +1,4 @@
-"""Vérifications de la politique MLP par plaque (src/policy_mlp.py), problème v3.
+"""Vérifications de la politique MLP par plaque (src/learning/policy_mlp.py), problème v3.
 
 Quatre tests :
   - les 5 caractéristiques de voisinage sont cohérentes avec les plaques à composant ;
@@ -14,10 +14,10 @@ from dataclasses import replace
 import numpy as np
 import torch
 
-from generator import generate_assembly
-from graph import FEATURES
-from mesh import level_sizes
-from policy_mlp import ALL_FEATURES, VOISINAGE, MLPPolicy, build_features
+from problem.generator import generate_assembly
+from learning.graph import FEATURES
+from problem.mesh import level_sizes
+from learning.policy_mlp import ALL_FEATURES, VOISINAGE, MLPPolicy, build_features
 
 L = len(level_sizes())
 

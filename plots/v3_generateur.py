@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from config import figures_dir, load_config  # noqa: E402
-from generator import generate_assembly  # noqa: E402
-from graph import adjacency, diameter  # noqa: E402
+from problem.generator import generate_assembly  # noqa: E402
+from learning.graph import adjacency, diameter  # noqa: E402
 
 cfg = load_config()
 assemblies = [generate_assembly(s, cfg["generateur"]) for s in range(*cfg["graines"]["entrainement"])]

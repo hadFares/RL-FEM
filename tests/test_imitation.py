@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import numpy as np
 import torch
 
-from imitation_complete import loss_fn, one_step_targets
-from oracle import plate_costs, run_oracle
+from learning.imitation_complete import loss_fn, one_step_targets
+from baselines.oracle import plate_costs, run_oracle
 
 
 class FakeEvaluator:

@@ -46,7 +46,7 @@ que le rapport v3) et sur le modèle local.
 
 ## 2. Réseau résiduel et test sur H1 (G1)
 
-`src/policy.py`, architecture « residuelle » : Z^(0) = enc(X̃), Z^(k) = LayerNorm(Z^(k-1) +
+`src/learning/policy.py`, architecture « residuelle » : Z^(0) = enc(X̃), Z^(k) = LayerNorm(Z^(k-1) +
 upd_k([Z^(k-1), Ã msg_k(Z^(k-1))])), scores = rho([Z^(K), X̃]), K = 3. Test de non-régression :
 `tests/test_policy_residuelle.py`.
 
@@ -66,7 +66,7 @@ graphe, la règle « voisine » est hors de portée : le passage de messages ser
 
 Pour chacun des 2 000 assemblages d'entraînement : coûts de chaque niveau pour chaque plaque autour
 de « tout à 2 mm » (les autres plaques restant à 2 mm), puis l'action où chaque plaque prend son
-meilleur niveau (`src/imitation_complete.py cibles --un-pas`). 92 175 résolutions en 28 min.
+meilleur niveau (`src/learning/imitation_complete.py cibles --un-pas`). 92 175 résolutions en 28 min.
 
 - gain moyen sur « tout à 2 mm » : +0,119 (médiane +0,099) ; la cible fait moins bien que « tout à
   2 mm » sur 2 % des assemblages (interactions entre plaques) ;
@@ -76,7 +76,7 @@ meilleur niveau (`src/imitation_complete.py cibles --un-pas`). 92 175 résolutio
 
 ## 4. Pré-entraînement (T5, G2)
 
-`src/imitation_complete.py apprentissage`, réseau résiduel K = 3, 1 950 assemblages d'apprentissage
+`src/learning/imitation_complete.py apprentissage`, réseau résiduel K = 3, 1 950 assemblages d'apprentissage
 (graines 50 à 1 999), arrêt précoce sur le r de l'argmax des graines 0 à 49 ; tenus à l'écart : les
 50 assemblages de calibration, comparés à l'oracle complet (`results/v3/professeur_un_pas/imitation.json`).
 
@@ -108,7 +108,7 @@ meilleur niveau (`src/imitation_complete.py cibles --un-pas`). 92 175 résolutio
 
 ### T6, réglage fin depuis le professeur
 
-`src/train.py --architecture residuelle --K 3 --init results/v3/professeur_un_pas/model.pt
+`src/learning/train.py --architecture residuelle --K 3 --init results/v3/professeur_un_pas/model.pt
 --ecart-init 0.1 --sans-relance --lr 1e-4 --iterations 2000 --budget-minutes 70` (entropie 0,1365,
 G = 8 : réglages v3). Journal : `results/v3/ppo_ft/`. La température de départ vaut 0,108 : le
 modèle « douce » était plus étalé que 10 % d'écart, ses scores ont été multipliés par ~9.
@@ -132,7 +132,7 @@ bonus de la v3.
 
 ### T7, PPO de zéro avec le réseau réparé
 
-`src/train.py --architecture residuelle --K 3 --sans-relance --iterations 3000 --budget-minutes 43`
+`src/learning/train.py --architecture residuelle --K 3 --sans-relance --iterations 3000 --budget-minutes 43`
 (journal `results/v3/ppo_residuelle/`). **Réglages PPO de la v3 inchangés** (lr 3e-4, entropie
 0,1365, G = 8, B = 16, écrêtage 0,2) : par rapport à l'échec du rapport v3, seule l'architecture
 change. Budget calculé pour finir à 19 h 35 (fin de soirée imposée).
@@ -161,7 +161,7 @@ entre 10 à 12 plaques ralentit l'apprentissage sans l'empêcher.
 
 100 assemblages de test (graines [600000, 600100)), jamais utilisés pour un choix ; oracle : départs
 uniformes 1, 2, 3 et l'action de chaque GNN évaluée (ND09), ~1 750 résolutions par assemblage.
-`src/evaluate.py` (`results/v3/eval_reparation.json`, figures `figures/v3/reparation/`, dont
+`src/evaluation/evaluate.py` (`results/v3/eval_reparation.json`, figures `figures/v3/reparation/`, dont
 `part_de_la_marge.png`) ; tableaux : `scripts/tableaux_reparation.py`.
 
 | méthode | r | part de la marge | Tps | Err [K] | Seuil | dépassements manqués | verdict juste | niveaux 0/1/2/3/4 |
@@ -247,10 +247,10 @@ Lecture :
 
 | étape | commande | sorties |
 |---|---|---|
-| T1 | `uv run python src/imitation_complete.py cibles --un-pas --n 2000 --dossier results/v3/professeur_un_pas` | `results/v3/professeur_un_pas/cibles.json` |
+| T1 | `uv run python src/learning/imitation_complete.py cibles --un-pas --n 2000 --dossier results/v3/professeur_un_pas` | `results/v3/professeur_un_pas/cibles.json` |
 | T3 | `uv run python scripts/imitation_h1.py` | `results/v3/h1/` |
-| T5 | `uv run python src/imitation_complete.py apprentissage --dossier results/v3/professeur_un_pas --architecture residuelle --K 3 --pertes dure,douce:0.003,regret --tailles 250,500,1000` | `results/v3/professeur_un_pas/` |
-| T6 | `uv run python src/train.py --architecture residuelle --K 3 --init results/v3/professeur_un_pas/model.pt --ecart-init 0.1 --sans-relance --lr 1e-4 --iterations 2000 --budget-minutes 70 --dossier results/v3/ppo_ft` | `results/v3/ppo_ft/` |
-| T7 | `uv run python src/train.py --architecture residuelle --K 3 --sans-relance --iterations 3000 --budget-minutes 43 --dossier results/v3/ppo_residuelle` | `results/v3/ppo_residuelle/` |
-| T8 | `uv run python src/evaluate.py --departs 1,2,3 --aleatoire 16 --gnn professeur=... --gnn professeur_sans_graphe=... --gnn ppo_ft=results/v3/ppo_ft/model_meilleur.pt --gnn imitation_h1=results/v3/h1/model.pt --gnn ppo_residuelle=results/v3/ppo_residuelle/model_meilleur.pt --sortie results/v3/eval_reparation.json --figures figures/v3/reparation` | `results/v3/eval_reparation.json`, `figures/v3/reparation/` |
+| T5 | `uv run python src/learning/imitation_complete.py apprentissage --dossier results/v3/professeur_un_pas --architecture residuelle --K 3 --pertes dure,douce:0.003,regret --tailles 250,500,1000` | `results/v3/professeur_un_pas/` |
+| T6 | `uv run python src/learning/train.py --architecture residuelle --K 3 --init results/v3/professeur_un_pas/model.pt --ecart-init 0.1 --sans-relance --lr 1e-4 --iterations 2000 --budget-minutes 70 --dossier results/v3/ppo_ft` | `results/v3/ppo_ft/` |
+| T7 | `uv run python src/learning/train.py --architecture residuelle --K 3 --sans-relance --iterations 3000 --budget-minutes 43 --dossier results/v3/ppo_residuelle` | `results/v3/ppo_residuelle/` |
+| T8 | `uv run python src/evaluation/evaluate.py --departs 1,2,3 --aleatoire 16 --gnn professeur=... --gnn professeur_sans_graphe=... --gnn ppo_ft=results/v3/ppo_ft/model_meilleur.pt --gnn imitation_h1=results/v3/h1/model.pt --gnn ppo_residuelle=results/v3/ppo_residuelle/model_meilleur.pt --sortie results/v3/eval_reparation.json --figures figures/v3/reparation` | `results/v3/eval_reparation.json`, `figures/v3/reparation/` |
 | T9 | `uv run python scripts/figure_marge.py` ; `uv run python scripts/tableaux_reparation.py` | figures et tableaux du rapport |

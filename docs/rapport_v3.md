@@ -198,7 +198,7 @@ uniformes valent : tout à 1 mm −1,000, **2 mm −0,264**, 4 mm −0,362, 8 mm
   relance ne changeait rien et a remplacé la politique du deuxième entraînement (alors à −0,317)
   par une politique neuve. Pour ne pas évaluer une politique de 8 itérations, le troisième
   entraînement a reçu 25 min de plus (budget porté à 145 min). La règle est corrigée dans
-  `src/train.py` (une seule fois).
+  `src/learning/train.py` (une seule fois).
 - Le cache ne sert presque à rien pendant PPO (128 résolutions nouvelles sur 128 tirages par
   itération), comme le prévoyait le plan ; une itération coûte ~1,8 s seule, ~10 s pendant que
   l'oracle du test tournait en parallèle.
@@ -206,7 +206,7 @@ uniformes valent : tout à 1 mm −1,000, **2 mm −0,264**, 4 mm −0,362, 8 mm
 ## 6. Résultats sur le test
 
 100 assemblages de test (graines [600000, 600100)), jamais utilisés pour un choix ; tout est relu
-dans le cache par `src/evaluate.py` (`results/v3/eval.json`). Oracle : départs uniformes 1, 2, 3
+dans le cache par `src/evaluation/evaluate.py` (`results/v3/eval.json`). Oracle : départs uniformes 1, 2, 3
 et action de la GNN (ND09) ; ~1 050 résolutions par assemblage. Part de la marge =
 (r − r(meilleur uniforme)) / (r(oracle) − r(meilleur uniforme)) ; le meilleur uniforme est le
 niveau 1 (2 mm), choisi en calibration.
@@ -321,13 +321,13 @@ vont dans `results/cache/v3_<empreinte>/`, hors de git, et se recalculent).
 | T2, figure de contrôle | `uv run python plots/v3_exemple.py 1` | `figures/v3/exemple_assemblage.png` |
 | T4, coûts | `uv run python scripts/bench.py` | `results/v3/bench.json` |
 | T5, validation de l'oracle | `uv run python scripts/valider_oracle.py` | `results/v3/validation_oracle.json` |
-| T7, calibration (refuse de tourner sur une configuration gelée) | `uv run python src/calibration.py` | `results/v3/calibration.json` |
+| T7, calibration (refuse de tourner sur une configuration gelée) | `uv run python src/baselines/calibration.py` | `results/v3/calibration.json` |
 | T8, références et oracle du test | `uv run python scripts/oracle_test.py --departs 1,2,3` | `results/v3/oracle_test.json` |
 | T9 à T11, imitation, PPO et évaluation de l'ancienne GNN | résultats retirés (voir la note en tête) | |
 
-Code : `src/assembly.py` (plaques, composants, h(s)), `src/generator.py`, `src/mesh.py`
-(L niveaux), `src/heat.py` (composants au prorata des aires, h aux points de quadrature),
-`src/env.py` (référence, termes bruts, récompense v3), `src/oracle.py` (cache des termes, oracle),
-`src/baselines.py` (uniformes, H1, H2, aléatoire), `src/graph.py` (entrées de la GNN),
-`src/policy.py`, `src/ppo.py`, `src/train.py`, `src/evaluate.py`,
-`src/calibration.py`, `src/config.py` (configuration, empreinte physique).
+Code : `src/problem/assembly.py` (plaques, composants, h(s)), `src/problem/generator.py`, `src/problem/mesh.py`
+(L niveaux), `src/problem/heat.py` (composants au prorata des aires, h aux points de quadrature),
+`src/problem/env.py` (référence, termes bruts, récompense v3), `src/baselines/oracle.py` (cache des termes, oracle),
+`src/baselines/baselines.py` (uniformes, H1, H2, aléatoire), `src/learning/graph.py` (entrées de la GNN),
+`src/learning/policy.py`, `src/learning/ppo.py`, `src/learning/train.py`, `src/evaluation/evaluate.py`,
+`src/baselines/calibration.py`, `src/config.py` (configuration, empreinte physique).

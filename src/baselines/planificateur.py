@@ -1,6 +1,6 @@
 """Planificateur « honnête » : recherche plaque par plaque sans solution fine.
 
-Même squelette que l'oracle (src/oracle.py) : on change le niveau d'une seule plaque à la fois.
+Même squelette que l'oracle (src/baselines/oracle.py) : on change le niveau d'une seule plaque à la fois.
 Mais l'oracle juge chaque voisin avec la vraie récompense, qui demande la référence tout au
 niveau 0 ; ici, la référence n'est jamais calculée. On juge un pas par ce qu'il change :
 
@@ -37,10 +37,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
-import env
-from assembly import Assembly
-from graph import adjacency
-from mesh import level_names, level_sizes
+from problem import env
+from problem.assembly import Assembly
+from learning.graph import adjacency
+from problem.mesh import level_names, level_sizes
 
 BUDGETS = (5, 10, 20, 40)
 MAX_RESOLUTIONS = 400   # garde-fou du mode sans budget

@@ -23,9 +23,9 @@ from pathlib import Path
 
 import numpy as np
 
-import env
+from problem import env
 from config import cache_dir
-from mesh import level_sizes
+from problem.mesh import level_sizes
 
 CHUNK = 24        # actions par tâche envoyée aux processus de calcul
 TOL = 1e-12       # amélioration minimale de r pour faire un pas

@@ -10,7 +10,7 @@ Pour chaque plaque i :
   3. un softmax change ces scores en L probabilités, rangées dans la colonne i de P (forme (L, n)).
 Le même réseau, avec les mêmes poids, sert pour toutes les plaques.
 
-Différence avec le GNN de Fares (src/policy.py) :
+Différence avec le GNN de Fares (src/learning/policy.py) :
   - aucun passage de messages entre plaques : chaque plaque est traitée seule ;
   - le voisinage n'entre que par 5 caractéristiques calculées à la main (VOISINAGE),
     une fois pour toutes, avant le réseau.
@@ -18,7 +18,7 @@ Différence avec le GNN de Fares (src/policy.py) :
 Aucune caractéristique ne dépend de la numérotation des plaques : permuter les plaques
 permute seulement les colonnes de P.
 
-Entraînement : src/train_mlp.py. Évaluation : src/evaluate_mlp.py et src/generalisation_mlp.py.
+Entraînement : src/learning/train_mlp.py. Évaluation : src/evaluation/evaluate_mlp.py et src/evaluation/generalisation_mlp.py.
 """
 
 from pathlib import Path
@@ -28,8 +28,8 @@ import torch
 from scipy.sparse.csgraph import shortest_path
 from torch import nn
 
-from assembly import Assembly
-from graph import CM, FEATURES, build_graph
+from problem.assembly import Assembly
+from learning.graph import CM, FEATURES, build_graph
 
 
 # Caractéristiques d'entrée : les 24 de graph.FEATURES (code de Fares) + 5 de voisinage
@@ -242,7 +242,7 @@ def choose_levels(policy: MLPPolicy, assembly: Assembly) -> tuple[int, ...]:
 
 
 def load_mlp(path: Path) -> MLPPolicy:
-    """Recharge une politique enregistrée par src/train_mlp.py (fichier model.pt).
+    """Recharge une politique enregistrée par src/learning/train_mlp.py (fichier model.pt).
 
     Le fichier contient les poids, la standardisation et la taille du réseau : on recrée
     un réseau de la bonne taille, puis on y copie les poids.

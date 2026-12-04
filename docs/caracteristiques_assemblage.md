@@ -1,7 +1,7 @@
 # Caractéristiques d'un assemblage
 
 Ce document récapitule tout ce qui définit un assemblage tiré par
-[src/generator.py](../src/generator.py) : ce qui est tiré au hasard, dans quelles
+[src/problem/generator.py](../src/problem/generator.py) : ce qui est tiré au hasard, dans quelles
 plages, et ce qui est fixé. Les valeurs sont celles du code actuel. Le pourquoi de
 certains réglages (probabilités des matériaux, source, T_crit) est expliqué dans
 [reglage_generateur.md](reglage_generateur.md).
@@ -70,17 +70,17 @@ Le plus petit côté vaut toujours au moins 10 mm, donc une plaque fait au moins
 
 | Hypothèse | Valeur | Où |
 | --- | --- | --- |
-| Régime | stationnaire (pas de temps) | [src/heat.py](../src/heat.py) |
-| Plaques | minces : T ne varie pas dans l'épaisseur | [src/heat.py](../src/heat.py) |
-| Contact entre plaques | parfait : T et flux continus, pas de résistance de contact | [src/heat.py](../src/heat.py) |
-| Échange avec l'air | convection sur les deux faces, et par la tranche sur le bord extérieur | [src/heat.py](../src/heat.py) |
-| Air | non maillé : la convection est un terme de l'équation | [src/mesh.py](../src/mesh.py) |
-| Unités | coordonnées et épaisseurs en mm, k, h et q en SI, températures en °C | [src/assembly.py](../src/assembly.py) |
+| Régime | stationnaire (pas de temps) | [src/problem/heat.py](../src/problem/heat.py) |
+| Plaques | minces : T ne varie pas dans l'épaisseur | [src/problem/heat.py](../src/problem/heat.py) |
+| Contact entre plaques | parfait : T et flux continus, pas de résistance de contact | [src/problem/heat.py](../src/problem/heat.py) |
+| Échange avec l'air | convection sur les deux faces, et par la tranche sur le bord extérieur | [src/problem/heat.py](../src/problem/heat.py) |
+| Air | non maillé : la convection est un terme de l'équation | [src/problem/mesh.py](../src/problem/mesh.py) |
+| Unités | coordonnées et épaisseurs en mm, k, h et q en SI, températures en °C | [src/problem/assembly.py](../src/problem/assembly.py) |
 
 ## 5. Structure dans le code
 
 Un assemblage est un objet `Assembly` qui contient une liste de `Plate`
-([src/assembly.py](../src/assembly.py)). L'indice d'une plaque dans la liste est son
+([src/problem/assembly.py](../src/problem/assembly.py)). L'indice d'une plaque dans la liste est son
 identifiant : `plates[i]` correspond au groupe physique `piece_i` du maillage.
 
 | Objet | Champ | Signification | Unité |

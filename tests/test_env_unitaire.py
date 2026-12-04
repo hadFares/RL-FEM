@@ -1,4 +1,4 @@
-"""Vérifications de l'environnement de récompense (src/env.py).
+"""Vérifications de l'environnement de récompense (src/problem/env.py).
 
 Lancer avec : uv run pytest tests/test_env_unitaire.py
 """
@@ -9,11 +9,11 @@ import numpy as np
 import pytest
 from skfem import solve
 
-import env
+from problem import env
 from config import load_config, with_n_range
-from generator import generate_assembly
-from heat import LENGTH_UNIT, assemble_heat
-from mesh import build_mesh, level_sizes
+from problem.generator import generate_assembly
+from problem.heat import LENGTH_UNIT, assemble_heat
+from problem.mesh import build_mesh, level_sizes
 
 CFG = load_config()
 SIZES = level_sizes(CFG)

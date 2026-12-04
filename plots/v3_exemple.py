@@ -17,11 +17,11 @@ from matplotlib.patches import Rectangle  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-import env  # noqa: E402
+from problem import env  # noqa: E402
 from config import figures_dir, load_config  # noqa: E402
-from generator import generate_assembly  # noqa: E402
-from heat import plot_temperature  # noqa: E402
-from mesh import Mesh, level_names, level_sizes  # noqa: E402
+from problem.generator import generate_assembly  # noqa: E402
+from problem.heat import plot_temperature  # noqa: E402
+from problem.mesh import Mesh, level_names, level_sizes  # noqa: E402
 
 cfg = load_config()
 sizes = level_sizes(cfg)

@@ -2,7 +2,7 @@
 
 Pour chaque assemblage de test (graines "test" de config/v3.json) :
   - référence tout au niveau 0, chronométrée (maillage + assemblage + résolution) ;
-  - planificateur honnête (src/planificateur.py), pour chaque départ (tout en un nœud, tout à
+  - planificateur honnête (src/baselines/planificateur.py), pour chaque départ (tout en un nœud, tout à
     8 mm) et chaque budget (5, 10, 20, 40 résolutions), et sans budget ; les recherches d'un même assemblage partagent leurs résolutions, mais chacune
     compte toutes celles qu'elle a demandées, avec leur temps de première résolution ;
   - chaque action uniforme (une résolution chacune) ;
@@ -32,11 +32,11 @@ import time  # noqa: E402
 
 import numpy as np  # noqa: E402
 
-import env  # noqa: E402
+from problem import env  # noqa: E402
 from config import figures_dir, load_config, results_dir  # noqa: E402
-from generator import generate_assembly  # noqa: E402
-from mesh import REFERENCE_LEVEL, level_names, level_sizes  # noqa: E402
-from planificateur import BUDGETS, plan, solve, start_level  # noqa: E402
+from problem.generator import generate_assembly  # noqa: E402
+from problem.mesh import REFERENCE_LEVEL, level_names, level_sizes  # noqa: E402
+from baselines.planificateur import BUDGETS, plan, solve, start_level  # noqa: E402
 
 BUDGET_KEYS = [str(b) for b in BUDGETS] + ["sans"]
 STARTS = ("un nœud", "8 mm")   # départs du planificateur (noms de mesh.level_names)

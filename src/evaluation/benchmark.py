@@ -8,16 +8,21 @@ l'écoulement. Chaque plaque reçoit un des L = 5 niveaux de maillage de config/
 
 Pour chaque assemblage tiré et chaque choix (un niveau par plaque) :
   1. on maille avec `build_mesh` ;
-  2. on résout la chaleur stationnaire en P1 avec le solveur v3 de Fares (src/heat.py) ;
+  2. on résout la chaleur stationnaire en P1 avec le solveur v3 de Fares (src/problem/heat.py) ;
   3. on compare à la référence : erreur sur le champ, température max de chaque composant,
-     verdict « le composant dépasse-t-il T_crit ? », et récompense r de Fares (src/env.py).
+     verdict « le composant dépasse-t-il T_crit ? », et récompense r de Fares (src/problem/env.py).
 
 Équation sur chaque plaque (convection sur les deux faces et par la tranche du bord extérieur) :
     -div(k e grad T) + 2 h(s) (T - T_inf) = q,   q = puissance des composants par unité d'aire
 
-Lancer depuis la racine du projet :  uv run python src/benchmark.py
+Lancer depuis la racine du projet :  uv run python src/evaluation/benchmark.py
 Résultats : results/v3/benchmark.csv (détail) et results/v3/benchmark_resume.csv (moyennes).
 """
+
+if __name__ in ("__main__", "__mp_main__"):  # lancé directement : rendre src/ importable
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import csv
 import time
@@ -27,13 +32,13 @@ from pathlib import Path
 import numpy as np
 from skfem import solve
 
-import env
-from assembly import Assembly
+from problem import env
+from problem.assembly import Assembly
 from config import load_config, results_dir
-from generator import generate_assembly
-from graph import adjacency
-from heat import assemble_heat
-from mesh import REFERENCE_LEVEL, build_mesh, level_names, level_sizes
+from problem.generator import generate_assembly
+from learning.graph import adjacency
+from problem.heat import assemble_heat
+from problem.mesh import REFERENCE_LEVEL, build_mesh, level_names, level_sizes
 
 # Niveaux de maillage (indices dans config["niveaux"]["tailles_mm"] = [1, 2, 4, 8, 1000] mm)
 SIZES = level_sizes()                # taille de maille de chaque niveau [mm]
@@ -80,7 +85,7 @@ def solve_heat(assembly: Assembly, levels) -> tuple[env.Solution, int, dict]:
 
 
 def compare(assembly: Assembly, sol: env.Solution, ref: env.Reference) -> tuple[float, np.ndarray]:
-    """Compare une solution à la référence, comme la récompense de Fares (src/env.py).
+    """Compare une solution à la référence, comme la récompense de Fares (src/problem/env.py).
 
     Paramètres
     ----------

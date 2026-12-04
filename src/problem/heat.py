@@ -39,8 +39,8 @@ from scipy.sparse import csr_matrix
 from skfem import Basis, BilinearForm, ElementTriP0, ElementTriP1, FacetBasis, LinearForm, MeshTri
 from skfem.helpers import dot, grad
 
-from assembly import LENGTH_UNIT, Assembly
-from mesh import Mesh
+from problem.assembly import LENGTH_UNIT, Assembly
+from problem.mesh import Mesh
 
 
 @dataclass

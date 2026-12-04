@@ -6,13 +6,18 @@ pour le reste (composants, écoulement, matériaux), et on compare la récompens
 Pas d'oracle ici : seulement la comparaison entre méthodes.
 
 Les réglages des bases de comparaison (meilleur uniforme, H1, H2) sont ceux choisis par
-src/evaluate_mlp.py sur les assemblages de calibration : lancer evaluate_mlp.py d'abord.
+src/evaluation/evaluate_mlp.py sur les assemblages de calibration : lancer evaluate_mlp.py d'abord.
 
 Lancer depuis la racine du projet (par défaut : tous les modèles de results/v3/mlp/*/model.pt) :
-    uv run python src/generalisation_mlp.py [--modeles ...] [--processus 12]
+    uv run python src/evaluation/generalisation_mlp.py [--modeles ...] [--processus 12]
 Sortie : results/v3/mlp/generalisation.csv, une ligne par méthode (mêmes colonnes que
 evaluation.csv, sans écart à l'oracle).
 """
+
+if __name__ in ("__main__", "__mp_main__"):  # lancé directement : rendre src/ importable
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import parallel  # noqa: F401  (un seul fil BLAS par processus : à importer avant numpy)
 
@@ -21,12 +26,12 @@ import json
 from pathlib import Path
 
 from config import load_config, with_n_range
-from generator import generate_assembly
+from problem.generator import generate_assembly
 
 if __name__ != "__mp_main__":  # les processus de calcul (spawn) n'ont besoin ni de torch ni du réseau
-    from benchmark import write_csv
-    from evaluate_mlp import NAMES, OUT, h2_inputs, method_actions, metrics, result_rows
-    from oracle import Evaluator
+    from evaluation.benchmark import write_csv
+    from evaluation.evaluate_mlp import NAMES, OUT, h2_inputs, method_actions, metrics, result_rows
+    from baselines.oracle import Evaluator
 
 N_RANGE = (13, 15)             # plus de plaques qu'à l'entraînement (10 à 12)
 SEEDS = range(800000, 800050)  # graines jamais utilisées ailleurs
@@ -48,7 +53,7 @@ def main():
     args = ap.parse_args()
     reglages_path = OUT / "reglages_calibration.json"
     if not reglages_path.exists():
-        raise SystemExit(f"{reglages_path} manque : lancer d'abord src/evaluate_mlp.py")
+        raise SystemExit(f"{reglages_path} manque : lancer d'abord src/evaluation/evaluate_mlp.py")
     reglages = json.loads(reglages_path.read_text(encoding="utf-8"))
 
     # Même configuration, sauf le nombre de plaques (les caches vont dans un autre dossier)

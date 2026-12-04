@@ -19,9 +19,14 @@ de test n'est jamais lu ici.
    l'étape 2 ; puis continuer quoi qu'il arrive.
 Gel : config/v3.json reçoit la configuration finale et son empreinte physique.
 
-Lancer avec : uv run python src/calibration.py [--processus 7]
+Lancer avec : uv run python src/baselines/calibration.py [--processus 7]
 Écrit results/v3/calibration.json ; les résolutions sont en cache (relancer reprend vite).
 """
+
+if __name__ in ("__main__", "__mp_main__"):  # lancé directement : rendre src/ importable
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import parallel  # noqa: F401  (un seul fil BLAS, avant numpy)
 
@@ -33,10 +38,10 @@ import time
 
 import numpy as np
 
-import baselines
+from baselines import baselines
 from config import config_path, load_config, physics_hash, results_dir
-from generator import generate_assembly
-from oracle import Evaluator, run_oracle, weight_name, weight_settings
+from problem.generator import generate_assembly
+from baselines.oracle import Evaluator, run_oracle, weight_name, weight_settings
 
 N_PLAUSIBILITY, N_WEIGHTS = 100, 50
 ROUND_CHANGES = [  # modifications du générateur, cumulées tour après tour (étape 3)

@@ -25,12 +25,12 @@ sys.path.insert(0, str(ROOT / "src"))
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
-import baselines  # noqa: E402
+from baselines import baselines  # noqa: E402
 from config import load_config, results_dir  # noqa: E402
-from graph import FEATURES  # noqa: E402
-from mesh import level_sizes  # noqa: E402
-from policy import make_policy  # noqa: E402
-from train import Data, model_record  # noqa: E402
+from learning.graph import FEATURES  # noqa: E402
+from problem.mesh import level_sizes  # noqa: E402
+from learning.policy import make_policy  # noqa: E402
+from learning.train import Data, model_record  # noqa: E402
 
 N_LEARN, BATCH, LR, EVAL_EVERY = 1600, 32, 1e-3, 5
 RESEAUX = [("residuelle", 3), ("residuelle", 0)]

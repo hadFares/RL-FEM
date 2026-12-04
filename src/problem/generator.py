@@ -18,12 +18,17 @@ composants rectangulaires posés sur des plaques non isolantes, un T_crit par co
 "generateur" de la configuration ; tout est déterminé par la graine.
 """
 
+if __name__ in ("__main__", "__mp_main__"):  # lancé directement : rendre src/ importable
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import math
 from dataclasses import dataclass, replace
 
 import numpy as np
 
-from assembly import Assembly, Component, Plate, upstream_corner
+from problem.assembly import Assembly, Component, Plate, upstream_corner
 
 Rect = tuple[int, int, int, int]  # (x, y, w, h)
 

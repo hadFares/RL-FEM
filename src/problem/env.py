@@ -30,10 +30,10 @@ from scipy.spatial import cKDTree
 from scipy.special import expit
 from skfem import solve
 
-from assembly import Assembly
+from problem.assembly import Assembly
 from config import cache_dir, load_config
-from heat import assemble_heat
-from mesh import REFERENCE_LEVEL, build_mesh, level_sizes
+from problem.heat import assemble_heat
+from problem.mesh import REFERENCE_LEVEL, build_mesh, level_sizes
 
 # heat.to_skfem passe des tableaux non contigus : scikit-fem le signale à chaque résolution
 logging.getLogger("skfem").setLevel(logging.ERROR)

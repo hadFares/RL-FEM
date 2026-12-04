@@ -195,13 +195,13 @@ __GRAINE1__
   - `config/v2_ablation.json` (récompense de la nuit 1 + PPO corrigé) ;
   - `config/v2_ppo_nuit1.json` (récompense v2 + PPO de la nuit 1) ;
   - `config/v2_graine1.json` (v2, graine 1).
-  - Chacune s'utilise avec `NUIT_CONFIG=<fichier> uv run python src/train.py` puis `src/evaluate.py`.
+  - Chacune s'utilise avec `NUIT_CONFIG=<fichier> uv run python src/learning/train.py` puis `src/evaluation/evaluate.py`.
 - Code :
-  - `src/env.py` : Err relatif, configuration par `NUIT_CONFIG` ;
-  - `src/ppo.py` : normalisation par assemblage ;
-  - `src/train.py` : dossiers de sortie, graine, entrées tout U en option ;
-  - `src/evaluate.py` : erreur relative, politiques supplémentaires, deux courbes erreur–coût ;
-  - `src/graph.py` : entrées tout U, écartées.
+  - `src/problem/env.py` : Err relatif, configuration par `NUIT_CONFIG` ;
+  - `src/learning/ppo.py` : normalisation par assemblage ;
+  - `src/learning/train.py` : dossiers de sortie, graine, entrées tout U en option ;
+  - `src/evaluation/evaluate.py` : erreur relative, politiques supplémentaires, deux courbes erreur–coût ;
+  - `src/learning/graph.py` : entrées tout U, écartées.
 - Scripts d'analyse :
   - `scripts/tables_entrainement.py` (tables exhaustives d'entraînement) ;
   - `scripts/analyse_v2.py` (variantes de récompense) ;

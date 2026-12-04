@@ -8,10 +8,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from assembly import Assembly, Component, Plate, upstream_corner
-from baselines import h1_action, h1_grid, h2_action, h2_grid, plate_scores, random_actions
+from problem.assembly import Assembly, Component, Plate, upstream_corner
+from baselines.baselines import h1_action, h1_grid, h2_action, h2_grid, plate_scores, random_actions
 from config import load_config, physics_hash, results_dir, with_n_range
-from oracle import neighbors, run_oracle, weight_name, weight_settings
+from baselines.oracle import neighbors, run_oracle, weight_name, weight_settings
 
 
 class FakeEvaluator:

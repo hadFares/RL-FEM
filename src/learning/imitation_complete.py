@@ -29,19 +29,24 @@ Deux étapes, lancées séparément.
        à H2 (réglés sur ces mêmes assemblages : la comparaison leur est favorable).
    Déroulé : chaque perte sur tous les assemblages d'apprentissage ; puis, avec la perte retenue,
    la courbe d'apprentissage (125, 250, 500, ... assemblages) et l'ablation sans graphe. Le jeu
-   de test ne sert à aucun choix : il est évalué ensuite par src/evaluate.py.
+   de test ne sert à aucun choix : il est évalué ensuite par src/evaluation/evaluate.py.
 
 Lancer avec (professeur « un pas », celui de la GNN pré-entraînée) :
-    uv run python src/imitation_complete.py cibles --un-pas --n 2000 --dossier results/v3/professeur_un_pas
-    uv run python src/imitation_complete.py apprentissage --dossier results/v3/professeur_un_pas
+    uv run python src/learning/imitation_complete.py cibles --un-pas --n 2000 --dossier results/v3/professeur_un_pas
+    uv run python src/learning/imitation_complete.py apprentissage --dossier results/v3/professeur_un_pas
                                   --pertes dure,douce:0.003,regret --tailles 250,500,1000
 Écrit dans le dossier donné : cibles.json, cibles.log, imitation.json, apprentissage.log,
 model.pt (perte retenue, tous les assemblages d'apprentissage) et model_sans_graphe.pt.
 
 Sur une machine sans le cache (results/cache/, hors de git), les deux étapes recalculent seulement
-les références fines (~0,3 s chacune) ; src/evaluate.py, lui, refait l'oracle du test
+les références fines (~0,3 s chacune) ; src/evaluation/evaluate.py, lui, refait l'oracle du test
 (~105 000 résolutions) : l'évaluer sur la machine qui a le cache est bien plus rapide.
 """
+
+if __name__ in ("__main__", "__mp_main__"):  # lancé directement : rendre src/ importable
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import parallel  # noqa: F401  (un seul fil BLAS, avant numpy)
 
@@ -52,19 +57,19 @@ import time
 
 import numpy as np
 
-import baselines
+from baselines import baselines
 from config import ROOT, load_config, physics_hash, results_dir
-from generator import generate_assembly
-from graph import FEATURES, build_graph
-from mesh import level_sizes
-from oracle import Evaluator, neighbors, plate_costs, run_oracle
+from problem.generator import generate_assembly
+from learning.graph import FEATURES, build_graph
+from problem.mesh import level_sizes
+from baselines.oracle import Evaluator, neighbors, plate_costs, run_oracle
 
 if __name__ != "__mp_main__":     # les processus de calcul (spawn) n'ont pas besoin de torch
     import torch
 
-    from evaluate import paired
-    from policy import ARCHITECTURES, make_policy
-    from train import Data, model_record
+    from evaluation.evaluate import paired
+    from learning.policy import ARCHITECTURES, make_policy
+    from learning.train import Data, model_record
 
 N_ARRET = 50          # graines 0 à 49 : arrêt précoce et choix de la perte
 N_AJUSTEMENT = 200    # assemblages d'apprentissage où l'on mesure r (la GNN reproduit-elle ses cibles ?)

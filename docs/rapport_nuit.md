@@ -57,7 +57,7 @@ Rien n'a été testé au-delà de n = 6 : la généralisation à de plus grands 
 - **NV01 (F2) : Err normalisé par n.** Appliqué : Err = (1/n) Σ E_i (`err_normalise_par_n: true`). Mesure : avec β = 0,1, tout G paie en moyenne β·Err = 0,022 sur le test.
 - **NV02 (F4) : pas de loi autorégressive.** Appliqué. Rien n'indique que la loi produit soit la cause du faible apprentissage (alerte A2).
 - **NV03 (§3.1) : exposant 3/2 gardé, mesuré sans modifier la récompense.** Appliqué. Exposant mesuré : 1,21 (R² = 0,999) pour le temps de résolution en fonction de N (même assemblage, N de 301 à 19 838 nœuds) ; 1,17 sur les mesures standard avec N ≥ 500 ; 0,95 pour le temps total (maillage + assemblage + résolution).
-- **NV04 (§3.1) : un nœud d'interface compte dans chaque pièce qui le contient.** Appliqué dans `src/env.py`, qui l'indique dans sa docstring.
+- **NV04 (§3.1) : un nœud d'interface compte dans chaque pièce qui le contient.** Appliqué dans `src/problem/env.py`, qui l'indique dans sa docstring.
 - **NV05 (§3.1) : Seuil non normalisé par n.** Appliqué (`seuil_normalise_par_n: false`).
 - **NV06 (§3.1) : δ = 5 K, τ = 2 K.** Appliqué.
 - **NV07 (§3.2) : α = 1, γ = 2, β = 0,1 au départ.** Appliqué, et β est resté à 0,1 après la calibration.
@@ -66,7 +66,7 @@ Rien n'a été testé au-delà de n = 6 : la généralisation à de plus grands 
   - Propres à la plaque (14) : largeur, hauteur, aire, périmètre, bord libre, degré, longueur totale de contact, log k, e, log(k·e), indicateur de source, log(1 + q), puissance, log Bi.
   - Globales (5) : log h, ΔT_crit, puissance totale, n, log du rapport de danger.
   - Choix de forme : longueurs en cm, e en mm, q entré en log(1 + q) car q = 0 hors de la source, rapport de danger entré en log.
-- **NV10 (§4.2) : PPO pour un bandit.** Appliqué : avantage r − b(s), sans actualisation ni GAE, et ratio d'importance sur l'action jointe (somme des log-probabilités des plaques), objectif écrêté standard (`src/ppo.py`).
+- **NV10 (§4.2) : PPO pour un bandit.** Appliqué : avantage r − b(s), sans actualisation ni GAE, et ratio d'importance sur l'action jointe (somme des log-probabilités des plaques), objectif écrêté standard (`src/learning/ppo.py`).
 - **NV11 (§4.3) : ligne de base leave-one-out.** Appliquée avec G = 8, puis normalisation sur le lot (moyenne 0, écart-type 1, ε = 1e-8). La référence fine est calculée une fois par assemblage.
 - **NV12 (§4.4) : hyperparamètres.**
   - Gardés : B = 16, G = 8, 4 passes, mini-lots de 32, écrêtage 0,2, Adam à 3·10⁻⁴, norme du gradient écrêtée à 0,5.
@@ -101,7 +101,7 @@ Rien n'a été testé au-delà de n = 6 : la généralisation à de plus grands 
 
 - **ND01 : installation de torch 2.15.0+cpu et pytest 9.2.0** avec uv. T0 les supposait installés, ce qui n'était pas le cas (`ModuleNotFoundError`). Machine : 12 cœurs logiques, ~5,8 Go de RAM, pas de GPU.
 - **ND02 : `_reference.py` appelle `probes` par paquets de 256 points.** Mesure : 0,78 Go et 0,53 Go pour un appel en bloc ; plus aucun échec faute de mémoire, calcul identique (alerte A3).
-- **ND03 : interpolation P1 maison dans `src/env.py`** au lieu de `probes`, pour la même raison de mémoire : localisation pièce par pièce par arbre k-d, puis coordonnées barycentriques. Vérifiée contre la référence par test_env (écart relatif 1e-6) et contre `probes` à 1e-10 (`tests/test_env_unitaire.py`, voir ND13).
+- **ND03 : interpolation P1 maison dans `src/problem/env.py`** au lieu de `probes`, pour la même raison de mémoire : localisation pièce par pièce par arbre k-d, puis coordonnées barycentriques. Vérifiée contre la référence par test_env (écart relatif 1e-6) et contre `probes` à 1e-10 (`tests/test_env_unitaire.py`, voir ND13).
 - **ND04 : champs ajoutés à `config/nuit.json`** : `n_range_calibration`, `n_max_exhaustif`, `politique`. Le format permettait des champs supplémentaires.
 - **ND05 : un seul fil BLAS dans tous les scripts d'entrée.** Mesure : un processus qui importe gmsh et scikit-fem engage 1 030 Mo avec 12 fils, contre 53 Mo avec un seul (pic 143 Mo), à vitesse égale.
 - **ND06 : cache de T_f indexé par l'assemblage entier** (graine, plaques, h, T_inf, T_crit) plutôt que par la graine seule, et borné à 32 assemblages par processus.

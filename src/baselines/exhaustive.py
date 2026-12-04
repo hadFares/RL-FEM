@@ -10,10 +10,10 @@ import itertools
 
 import numpy as np
 
-import env
-from assembly import Assembly
+from problem import env
+from problem.assembly import Assembly
 from config import load_config
-from mesh import level_sizes
+from problem.mesh import level_sizes
 
 
 def all_actions(n: int, L: int) -> np.ndarray:

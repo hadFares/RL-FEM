@@ -1,11 +1,11 @@
-"""Vérifications de l'heuristique v3 de src/benchmark.py.
+"""Vérifications de l'heuristique v3 de src/evaluation/benchmark.py.
 
 Lancer avec : uv run pytest tests/test_benchmark.py
 """
 
-from benchmark import FIN, GROSSIER, L, MOYEN, UN_NOEUD, heuristic
-from generator import generate_assembly
-from graph import adjacency
+from evaluation.benchmark import FIN, GROSSIER, L, MOYEN, UN_NOEUD, heuristic
+from problem.generator import generate_assembly
+from learning.graph import adjacency
 
 
 def test_heuristique_suit_ses_regles():

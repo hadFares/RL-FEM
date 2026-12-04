@@ -8,12 +8,12 @@ import pytest
 from skfem import Basis, BilinearForm, ElementTriP0, ElementTriP1, FacetBasis, LinearForm, solve
 from skfem.helpers import dot, grad
 
-import env
-from assembly import LENGTH_UNIT, Assembly, Component, Plate, upstream_corner
+from problem import env
+from problem.assembly import LENGTH_UNIT, Assembly, Component, Plate, upstream_corner
 from config import load_config, with_n_range
-from generator import generate_assembly
-from heat import assemble_heat, heat_balance, source_density, to_skfem
-from mesh import build_mesh, level_sizes
+from problem.generator import generate_assembly
+from problem.heat import assemble_heat, heat_balance, source_density, to_skfem
+from problem.mesh import build_mesh, level_sizes
 
 CFG = load_config()
 SIZES = level_sizes(CFG)

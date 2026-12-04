@@ -1,6 +1,6 @@
 """T8 : références fines des assemblages d'entraînement et de test, puis oracle (départs
 uniformes, poids gelés) sur les assemblages de test. Le départ « action de la GNN » est ajouté
-en T11 (src/evaluate.py), qui relit le cache des termes.
+en T11 (src/evaluation/evaluate.py), qui relit le cache des termes.
 
 Départs uniformes : --departs 1,2,3 (ND09 : ces trois départs retrouvent l'oracle complet sur 98 %
 des assemblages de calibration, perte 0,01 % de la marge ; par défaut, les L départs du plan).
@@ -24,8 +24,8 @@ import time  # noqa: E402
 import numpy as np  # noqa: E402
 
 from config import load_config, physics_hash, results_dir  # noqa: E402
-from generator import generate_assembly  # noqa: E402
-from oracle import Evaluator, run_oracle  # noqa: E402
+from problem.generator import generate_assembly  # noqa: E402
+from baselines.oracle import Evaluator, run_oracle  # noqa: E402
 
 
 def log(msg):

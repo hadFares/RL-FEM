@@ -3,7 +3,7 @@
 import pytest
 import torch
 
-from policy import make_policy
+from learning.policy import make_policy
 
 N, D, L = 12, 24, 5
 

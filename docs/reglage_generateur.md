@@ -1,7 +1,7 @@
 # Réglage du générateur d'assemblages
 
 Ce document explique comment les paramètres physiques du générateur
-([src/generator.py](../src/generator.py)) ont été réglés pour que les assemblages
+([src/problem/generator.py](../src/problem/generator.py)) ont été réglés pour que les assemblages
 tirés au hasard soient **utiles au projet**. Il suit le raisonnement dans l'ordre :
 le problème observé, ce qu'on attend du générateur, l'outil physique qui guide les
 choix, la mesure, puis les réglages retenus et leurs limites.
@@ -52,7 +52,7 @@ la moitié des assemblages.
 
 Prenons une plaque mince et regardons comment la température s'atténue quand on
 s'éloigne d'une zone chaude. Loin de la source, l'équation de la plaque
-([src/heat.py](../src/heat.py)) se réduit, à une dimension, à :
+([src/problem/heat.py](../src/problem/heat.py)) se réduit, à une dimension, à :
 
 ```
 -k e T'' + 2 h (T - T_inf) = 0
@@ -267,4 +267,4 @@ uv run python plots/generator_diagnostic.py
 Le script affiche le résumé chiffré et les trois histogrammes (environ 2 minutes pour
 300 assemblages ; `N` en haut du script pour en tirer moins). Pour tester un réglage,
 on modifie `MATERIALS`, `H_RANGE` ou `DT_CRIT_RANGE` dans
-[src/generator.py](../src/generator.py), puis on relance et on compare au tableau du §7.
+[src/problem/generator.py](../src/problem/generator.py), puis on relance et on compare au tableau du §7.

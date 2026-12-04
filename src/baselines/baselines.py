@@ -19,10 +19,10 @@ import itertools
 
 import numpy as np
 
-import env
-from assembly import LENGTH_UNIT, Assembly
-from graph import adjacency
-from mesh import level_sizes
+from problem import env
+from problem.assembly import LENGTH_UNIT, Assembly
+from learning.graph import adjacency
+from problem.mesh import level_sizes
 
 N_RANDOM = 64
 H2_MARGINS = (None, 0.0, 5.0, 15.0, 40.0)   # t_m [K] ; None : critère de marge désactivé

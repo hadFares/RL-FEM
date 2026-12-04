@@ -3,7 +3,7 @@
 import pytest
 
 from config import load_config
-from generator import generate_assembly
+from problem.generator import generate_assembly
 
 
 @pytest.fixture(scope="session")

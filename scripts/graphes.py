@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from config import load_config, physics_hash, results_dir  # noqa: E402
-from generator import generate_assembly  # noqa: E402
-from graph import adjacency, diameter  # noqa: E402
+from problem.generator import generate_assembly  # noqa: E402
+from learning.graph import adjacency, diameter  # noqa: E402
 
 cfg = load_config()
 diam, sizes, comps, times = Counter(), Counter(), Counter(), []

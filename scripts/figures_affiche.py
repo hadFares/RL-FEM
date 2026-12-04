@@ -42,7 +42,7 @@ from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 from matplotlib.patches import Patch, Rectangle  # noqa: E402
 
 from config import figures_dir, load_config, results_dir  # noqa: E402
-from generator import generate_assembly  # noqa: E402
+from problem.generator import generate_assembly  # noqa: E402
 
 # Palette de référence (skill dataviz) : une couleur par famille de méthodes, pas par méthode ;
 # chaque méthode est nommée directement sur l'axe, la couleur n'est jamais seule à l'identifier.
@@ -300,9 +300,9 @@ def figure_probleme_1mm(cfg, seed, path):
     """Figure d'ouverture du site du projet, « Tout à 1 mm (référence) » : à gauche le niveau de chaque
     plaque (toutes à 1 mm, en bleu), les composants (cadres rouges) et l'écoulement d'air ; à droite
     l'échauffement T − T_air du maillage fin (dégradé orange), composants au-dessus de T_crit en rouge."""
-    import env
+    from problem import env
     from comparer_planificateur import timed_reference
-    from mesh import level_sizes
+    from problem.mesh import level_sizes
 
     asm = generate_assembly(seed, cfg["generateur"])
     sizes = level_sizes(cfg)

@@ -23,8 +23,8 @@ import time  # noqa: E402
 
 from comparer_planificateur import log, one_resolution, summarize, timed_reference  # noqa: E402
 from config import load_config, results_dir  # noqa: E402
-from generator import generate_assembly  # noqa: E402
-from mesh import level_sizes  # noqa: E402
+from problem.generator import generate_assembly  # noqa: E402
+from problem.mesh import level_sizes  # noqa: E402
 
 
 def evaluate_task(args) -> tuple[int, dict]:

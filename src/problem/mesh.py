@@ -15,9 +15,9 @@ from pathlib import Path
 import gmsh
 import numpy as np
 
-from assembly import Assembly
+from problem.assembly import Assembly
 from config import load_config
-from generator import DOMAIN, contact_length
+from problem.generator import DOMAIN, contact_length
 
 REFERENCE_LEVEL = 0  # le niveau le plus fin : celui de la référence
 
