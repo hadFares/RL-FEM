@@ -3,7 +3,7 @@
 A[i, j] = longueur du contact entre les plaques i et j [mm], 0 sans contact, diagonale nulle.
 X[i]    = caractéristiques brutes de la plaque i, puis grandeurs globales de l'assemblage copiées
           dans chaque ligne. Aucune ne dépend de la numérotation des plaques ni d'une résolution ;
-          la standardisation est faite par la politique (policy.GNNPolicy.set_normalization).
+          la standardisation est faite par la politique (policy.ResGNNPolicy.set_normalization).
 
 Par plaque : géométrie et contacts ; matériau ; composants portés (nombre, puissance totale et
 maximale, densité de puissance maximale) ; h moyen sur la plaque et position moyenne dans

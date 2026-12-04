@@ -194,7 +194,7 @@ class MLPPolicy(nn.Module):
         Paramètres
         ----------
         A : adjacence, ignorée. Elle est acceptée pour avoir la même interface que le GNN de
-            Fares (policy.GNNPolicy) ; on peut passer None.
+            Fares (policy.ResGNNPolicy) ; on peut passer None.
         X : (n, in_dim) caractéristiques brutes des n plaques.
 
         Renvoie

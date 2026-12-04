@@ -13,7 +13,7 @@ de toutes ses résolutions (pénalité effective).
 Figures (PDF vectoriel et PNG 300 dpi, dans figures/v3/affiche/), sans titre : le titre et la
 légende sont dans l'affiche (affiche/affiche.tex) :
   - probleme           : champ de température, maillage fin contre un nœud par plaque ;
-  - apprentissage      : r de la politique au fil de PPO, GNN initiale contre GNN 1 ;
+  - apprentissage      : r de la politique au fil de PPO, GNN 1 ;
   - part_de_la_marge   : part du gain possible entre « tout à 2 mm » (0 %) et l'oracle (100 %) ;
   - cout_securite      : combien de fois moins cher que le maillage fin, surchauffes ratées ;
   - exemple_maillages  : niveaux choisis par H1, GNN 2 et l'oracle sur un assemblage de test.
@@ -90,7 +90,7 @@ EN = {
     "1 nœud": "1 node", "composant chauffant": "heating component",
     "Oracle (solution fine)": "Oracle (fine solution)",
     "surchauffe\nratée": "missed\noverheating", "échauffement T − T∞ (K)": "temperature rise T − T∞ (K)",
-    "tout à 2 mm": "all at 2 mm", "GNN initiale": "Initial GNN",
+    "tout à 2 mm": "all at 2 mm",
     "itérations de PPO": "PPO iterations", "récompense r": "reward r",
 }
 
@@ -428,16 +428,13 @@ def figure_probleme_1mm(cfg, seed, path):
 
 def figure_apprentissage(path):
     """r de la politique déterministe sur les 50 assemblages de suivi, au fil des itérations PPO :
-    GNN initiale (11 couches tanh, sans connexion résiduelle) contre GNN 1 (réseau résiduel),
-    mêmes réglages de PPO."""
+    GNN 1 (réseau résiduel, PPO de zéro)."""
     def lire(p):
-        """Première exécution seulement (relance 0) : les relances repartent de zéro avec d'autres
-        réglages ; la relance 0 de la GNN initiale a les mêmes réglages de PPO que GNN 1."""
+        """Première exécution seulement (relance 0)."""
         with open(p, encoding="utf-8") as f:
             rows = [r for r in csv.DictReader(f) if int(r.get("relance") or 0) == 0]
         return np.array([int(r["iter"]) for r in rows]), np.array([float(r["r_deterministe"]) for r in rows])
     rdir = ROOT / "results" / "v3"
-    it0, r0 = lire(rdir / "ppo_machine2" / "train_eval.csv")
     it1, r1 = lire(rdir / "ppo_residuelle" / "train_eval.csv")
     uni = json.loads((rdir / "ppo_residuelle" / "train_summary.json").read_text())["r_meilleur_uniforme_suivi"]
     xmax = 1600
@@ -445,10 +442,7 @@ def figure_apprentissage(path):
     style(ax, grid_axis="y")
     ax.axhline(uni, color=REF, lw=0.9, ls=(0, (4, 3)))
     ax.text(xmax, uni + 0.012, t("tout à 2 mm"), color=INK2, fontsize=FS - 2, ha="right", va="bottom")
-    keep0 = it0 <= xmax
-    ax.plot(it0[keep0], r0[keep0], color=REF_FONCE, lw=1.3, marker="o", ms=2)
     ax.plot(it1, r1, color=RL, lw=1.5, marker="o", ms=2)
-    ax.text(xmax, r0[keep0][-1] - 0.04, t("GNN initiale"), color=INK, fontsize=FS - 1.5, ha="right", va="top")
     ax.text(xmax, r1[-1] + 0.03, "GNN 1", color=INK, fontsize=FS - 1.5, ha="right", va="bottom", fontweight="bold")
     ax.set_xlim(0, xmax)
     ax.set_ylim(-0.75, -0.05)
