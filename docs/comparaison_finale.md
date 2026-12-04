@@ -8,7 +8,8 @@ Scripts : [scripts/figures_affiche.py](../scripts/figures_affiche.py) (figures e
 [scripts/ajouter_politique.py](../scripts/ajouter_politique.py) (mesure d'une politique à une
 résolution), [scripts/comparer_planificateur.py](../scripts/comparer_planificateur.py)
 (planificateur, uniformes, référence). Données : `results/v3/planificateur.json`,
-`results/v3/affiche/tableau.csv`. Figures : `figures/v3/affiche/` (PNG et PDF).
+`results/v3/affiche/tableau.csv`. Figures : `figures/v3/affiche/en/` (PNG et PDF, celles de l'affiche
+finale `affiche/poster_en.tex`, en anglais, avec seulement la meilleure GNN).
 
 ---
 
@@ -116,9 +117,9 @@ compte que sa dernière action (une résolution), vaut −0,255 (−7 %).
 
 | Figure | Message | Public |
 |---|---|---|
-| `figures/v3/affiche/part_de_la_marge` | **figure principale** : quelle part du gain possible chaque méthode récupère | affiche et présentation |
-| `figures/v3/affiche/cout_erreur_securite` | trois panneaux sur les mêmes lignes : coût, erreur, surchauffes ratées | affiche (résultats détaillés) |
-| `figures/v3/affiche/exemple_maillages` | sur un assemblage de test, où H1, la GNN et l'oracle raffinent | présentation (intuition) |
+| `figures/v3/affiche/en/part_de_la_marge` | **figure principale** : quelle part du gain possible chaque méthode récupère | affiche et présentation |
+| `figures/v3/affiche/en/cout_securite` | deux panneaux sur les mêmes lignes : coût, surchauffes ratées | affiche (résultats détaillés) |
+| `figures/v3/affiche/en/exemple_maillages` | sur un assemblage de test, où H1, la GNN et l'oracle raffinent | présentation (intuition) |
 
 Assemblage d'exemple : le 600022. Il a été choisi automatiquement, comme cas de gain médian de la
 GNN sur H1 parmi les assemblages à 10 plaques où l'oracle fait mieux que la GNN, qui fait

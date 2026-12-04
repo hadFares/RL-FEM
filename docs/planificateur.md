@@ -575,9 +575,9 @@ Le détail (méthodes, borne de l'oracle, limites) est dans
 | **Planificateur (8 mm, budget 20)** | 20 | 0,218 | 0,27 K | 3 | 0,452 |
 | Maillage fin | 1 | 1 | 0 | 0 | 1,000 |
 
-![Part du gain possible récupérée par chaque méthode](../figures/v3/affiche/part_de_la_marge.png)
+![Part du gain possible récupérée par chaque méthode](../figures/v3/affiche/en/part_de_la_marge.png)
 
-![Coût, erreur et surchauffes ratées](../figures/v3/affiche/cout_erreur_securite.png)
+![Coût et surchauffes ratées](../figures/v3/affiche/en/cout_securite.png)
 
 ### 9.5 Ce qu'on en retient
 1. **Partir de 8 mm divise l'erreur par 2 à 3,5** à budget égal, par rapport au départ en un
@@ -640,7 +640,7 @@ res.stop            # "gain", "budget" ou "fin"
 | `uv run python scripts/comparer_planificateur.py` | les deux départs × tous les budgets, uniformes et maillage fin, sur le jeu de test → `results/v3/planificateur.json`, `figures/v3/planificateur_couts.png` | ~15 min |
 | `uv run python scripts/choisir_planificateur.py` | choix du meilleur planificateur et du meilleur uniforme sur la calibration → `results/v3/choix_planificateur.json` | ~4 min |
 | `uv run python scripts/ajouter_politique.py --nom <nom> --actions <fichier.json>` | ajoute une méthode à une résolution (oracle, H1, GNN, MLP) à `results/v3/planificateur.json` | ~30 s |
-| `uv run python scripts/figures_affiche.py` | figures de la comparaison finale → `figures/v3/affiche/`, `results/v3/affiche/tableau.csv` | quelques secondes |
+| `uv run python scripts/figures_affiche.py` | figures de l'affiche finale → `figures/v3/affiche/en/`, `results/v3/affiche/tableau.csv` | quelques secondes |
 | `uv run python scripts/figure_comparaison.py` | figure détaillée planificateur / uniforme / maillage fin / MLP → `figures/v3/comparaison_finale.png` | quelques secondes |
 | `uv run pytest tests/test_planificateur.py` | 9 tests, dont un qui vérifie que le planificateur fonctionne même quand les fonctions de la solution fine sont rendues inutilisables | ~15 s |
 

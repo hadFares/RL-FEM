@@ -10,17 +10,16 @@ machine avec le même code (scripts/comparer_planificateur.py, scripts/ajouter_p
 Pour les méthodes à une résolution, la pénalité vaut −r ; pour le planificateur, elle compte le Tps
 de toutes ses résolutions (pénalité effective).
 
-Figures (PDF vectoriel et PNG 300 dpi, dans figures/v3/affiche/), sans titre : le titre et la
-légende sont dans l'affiche (affiche/affiche.tex) :
-  - probleme           : champ de température, maillage fin contre un nœud par plaque ;
-  - apprentissage      : r de la politique au fil de PPO, GNN 1 ;
+Figures (PDF vectoriel et PNG 300 dpi, dans figures/v3/affiche/en/), sans titre : le titre et la
+légende sont dans l'affiche (affiche/poster_en.tex, version finale, en anglais, seule la meilleure GNN) :
+  - probleme_1mm       : figure d'ouverture du site du projet, maillage fin (1 mm) et échauffement ;
   - part_de_la_marge   : part du gain possible entre « tout à 2 mm » (0 %) et l'oracle (100 %) ;
   - cout_securite      : combien de fois moins cher que le maillage fin, surchauffes ratées ;
   - exemple_maillages  : niveaux choisis par H1, GNN 2 et l'oracle sur un assemblage de test.
-Écrit aussi results/v3/affiche/tableau.csv (une ligne par méthode).
+Écrit aussi results/v3/affiche/tableau.csv (une ligne par méthode, GNN 1 et GNN 2 comprises).
 
-Lancer avec : uv run python scripts/figures_affiche.py [--graine 6000xx] [--langue en] [--meilleur-gnn]
-(affiche anglaise : --langue en --meilleur-gnn, figures dans figures/v3/affiche/en/, pour affiche/poster_en.tex)
+Lancer avec : uv run python scripts/figures_affiche.py [--graine 6000xx]
+(--langue fr : textes en français, dans figures/v3/affiche/ ; --toutes-gnn : GNN 1 et GNN 2)
 """
 
 import sys
@@ -72,16 +71,16 @@ METHODES = [
 ]
 
 FS = 9  # taille de base des textes [pt], à la taille réelle sur l'affiche
-# Largeurs des colonnes de affiche/affiche.tex [pouces] : figures insérées sans mise à l'échelle
+# Largeurs des colonnes de affiche/poster_en.tex [pouces] : figures insérées sans mise à l'échelle
 L_GAUCHE, L_DROITE, L_PLEINE = 4.93, 5.67, 10.9
 plt.rcParams.update({"font.size": FS, "axes.titlesize": FS, "xtick.labelsize": FS - 1,
                      "ytick.labelsize": FS, "legend.fontsize": FS - 0.5, "pdf.fonttype": 42})
 
 
 # Langue des figures (option --langue) : textes traduits par t(), nombres formatés par num()
-LANGUE = "fr"
-# Option --meilleur-gnn : seule la meilleure GNN (GNN 2, nommée « GNN ») apparaît dans les figures
-MEILLEUR_GNN = False
+LANGUE = "en"
+# Par défaut (sans --toutes-gnn) : seule la meilleure GNN (GNN 2, nommée « GNN ») apparaît dans les figures
+MEILLEUR_GNN = True
 EN = {
     "apprise par RL": "learned by RL", "sans apprentissage": "no learning", "référence": "reference",
     "Oracle (borne sup.)": "Oracle (upper bound)", "MLP par plaque": "Per-plate MLP",
@@ -91,12 +90,11 @@ EN = {
     "Oracle (solution fine)": "Oracle (fine solution)",
     "surchauffe\nratée": "missed\noverheating", "échauffement T − T∞ (K)": "temperature rise T − T∞ (K)",
     "tout à 2 mm": "all at 2 mm",
-    "itérations de PPO": "PPO iterations", "récompense r": "reward r",
 }
 
 
 def t(s: str) -> str:
-    """Texte dans la langue des figures (avec --meilleur-gnn, « GNN 2 » devient « GNN »)."""
+    """Texte dans la langue des figures (sans --toutes-gnn, « GNN 2 » devient « GNN »)."""
     if MEILLEUR_GNN and s == "GNN 2":
         return "GNN"
     return EN.get(s, s) if LANGUE == "en" else s
@@ -293,62 +291,6 @@ def figure_exemple(rows, cfg, seed, path):
 # Problème
 
 
-def figure_probleme(cfg, seed, path):
-    """Même assemblage, maillage fin contre un nœud par plaque : champ d'échauffement, composants,
-    et le composant dont la surchauffe est ratée par le modèle grossier."""
-    import env
-    from comparer_planificateur import timed_reference
-    from mesh import level_sizes
-
-    asm = generate_assembly(seed, cfg["generateur"])
-    sizes = level_sizes(cfg)
-    n = len(asm.plates)
-    ref, _ = timed_reference(asm, sizes)
-    info = ref.info(asm)
-    fine = env.solve_levels(asm, [0] * n, sizes)
-    coarse = env.solve_levels(asm, [len(sizes) - 1] * n, sizes)
-    Tg = env.interpolate_on(coarse, ref)
-    Mg = env.component_maxima(asm, coarse, ref.comp_nodes, Tg)
-    err_K = float(np.mean([np.abs(ref.T[idx] - Tg[idx]).mean() for idx in ref.piece_nodes]))
-    tps = (len(coarse.nodes) / len(fine.nodes)) ** cfg["recompense"]["exposant_tps"]
-    above_f = info.Mf > info.T_crit
-    missed = above_f & ~(Mg > info.T_crit)
-
-    vmax = float(fine.T.max() - asm.T_inf)
-    xs = [p.x for p in asm.plates] + [p.x + p.width for p in asm.plates]
-    ys = [p.y for p in asm.plates] + [p.y + p.height for p in asm.plates]
-    fig, axes = plt.subplots(1, 2, figsize=(L_GAUCHE, 2.8), layout="constrained")
-    if LANGUE == "en":
-        titles = [f"Fine mesh: {num(len(fine.nodes))} nodes", f"1 node per plate: {num(len(coarse.nodes))} nodes"]
-        subs = ["the reference, expensive", f"×{num(1 / tps)} cheaper, error {num(err_K)} K"]
-    else:
-        titles = [f"Maillage fin : {num(len(fine.nodes))} nœuds",
-                  f"1 nœud par plaque : {num(len(coarse.nodes))} nœuds"]
-        subs = ["la référence, coûteuse", f"×{num(1 / tps)} moins cher, erreur {num(err_K)} K"]
-    for k, (ax, sol) in enumerate(zip(axes, (fine, coarse))):
-        tpc = ax.tripcolor(sol.nodes[:, 0], sol.nodes[:, 1], sol.triangles, sol.T - asm.T_inf,
-                           shading="gouraud", cmap=CHALEUR, vmin=0, vmax=vmax, rasterized=True)
-        for p in asm.plates:
-            ax.add_patch(Rectangle((p.x, p.y), p.width, p.height, fill=False, edgecolor="white", lw=0.8))
-        for j, c in enumerate(asm.components):
-            ax.add_patch(Rectangle((c.x, c.y), c.width, c.height, fill=False, lw=1.4 if above_f[j] else 0.8,
-                                   edgecolor=INK if above_f[j] else INK2, ls="-" if above_f[j] else (0, (2, 1.5))))
-            if k == 1 and missed[j]:
-                ax.annotate(t("surchauffe\nratée"), (c.x + c.width / 2, c.y + c.height), xytext=(0, 14),
-                            textcoords="offset points", ha="center", fontsize=FS - 1, color=INK,
-                            arrowprops=dict(arrowstyle="-|>", color=INK, lw=0.9))
-        _cadre(ax, xs, ys)
-        ax.set_title(f"{titles[k]}\n{subs[k]}", fontsize=FS - 1, color=INK, loc="left")
-    cb = fig.colorbar(tpc, ax=axes, location="right", fraction=0.04, aspect=18, shrink=0.85)
-    cb.set_label(t("échauffement T − T∞ (K)"), color=INK2, fontsize=FS - 1.5)
-    cb.ax.tick_params(labelsize=FS - 1.5, colors=INK2, length=0)
-    cb.outline.set_visible(False)
-    save(fig, path)
-    return {"graine": seed, "N_f": len(fine.nodes), "N_un_noeud": len(coarse.nodes), "fois_moins_cher": 1 / tps,
-            "err_K": err_K, "composants": len(asm.components), "au_dessus": int(above_f.sum()),
-            "rates": int(missed.sum())}
-
-
 GRAINE_SITE = 600064  # assemblage de la figure d'ouverture du site du projet (karambatoure6-sys.github.io/rl-fem-site-test)
 ROUGE = "#ec4647"     # composants (site du projet)
 T_RAMP = ["#fdf1e9", "#fbd3b9", "#f8ad84", "#f47230", "#d4561a", "#a33f10", "#6e2a0a"]  # orange du site
@@ -423,67 +365,32 @@ def figure_probleme_1mm(cfg, seed, path):
 
 
 # --------------------------------------------------------------------------------------------
-# Apprentissage
-
-
-def figure_apprentissage(path):
-    """r de la politique déterministe sur les 50 assemblages de suivi, au fil des itérations PPO :
-    GNN 1 (réseau résiduel, PPO de zéro)."""
-    def lire(p):
-        """Première exécution seulement (relance 0)."""
-        with open(p, encoding="utf-8") as f:
-            rows = [r for r in csv.DictReader(f) if int(r.get("relance") or 0) == 0]
-        return np.array([int(r["iter"]) for r in rows]), np.array([float(r["r_deterministe"]) for r in rows])
-    rdir = ROOT / "results" / "v3"
-    it1, r1 = lire(rdir / "ppo_residuelle" / "train_eval.csv")
-    uni = json.loads((rdir / "ppo_residuelle" / "train_summary.json").read_text())["r_meilleur_uniforme_suivi"]
-    xmax = 1600
-    fig, ax = plt.subplots(figsize=(0.45 * L_GAUCHE, 1.55), layout="constrained")
-    style(ax, grid_axis="y")
-    ax.axhline(uni, color=REF, lw=0.9, ls=(0, (4, 3)))
-    ax.text(xmax, uni + 0.012, t("tout à 2 mm"), color=INK2, fontsize=FS - 2, ha="right", va="bottom")
-    ax.plot(it1, r1, color=RL, lw=1.5, marker="o", ms=2)
-    ax.text(xmax, r1[-1] + 0.03, "GNN 1", color=INK, fontsize=FS - 1.5, ha="right", va="bottom", fontweight="bold")
-    ax.set_xlim(0, xmax)
-    ax.set_ylim(-0.75, -0.05)
-    ax.set_yticks([-0.7, -0.4, -0.1], [num(t, 1) for t in (-0.7, -0.4, -0.1)])
-    ax.set_xticks([0, 500, 1000, 1500], [num(v) for v in (0, 500, 1000, 1500)])
-    ax.tick_params(labelsize=FS - 2)
-    ax.set_xlabel(t("itérations de PPO"), color=INK2, fontsize=FS - 2, labelpad=1)
-    ax.set_ylabel(t("récompense r"), color=INK2, fontsize=FS - 2, labelpad=1)
-    save(fig, path)
-
-
-# --------------------------------------------------------------------------------------------
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--graine", type=int, default=None, help="assemblage des figures d'exemple")
-    ap.add_argument("--langue", choices=("fr", "en"), default="fr",
+    ap.add_argument("--langue", choices=("fr", "en"), default="en",
                     help="langue des figures (en : figures/v3/affiche/en/, pour affiche/poster_en.tex)")
-    ap.add_argument("--meilleur-gnn", action="store_true",
-                    help="ne garder que la meilleure GNN (GNN 2), nommée « GNN » (affiche anglaise)")
+    ap.add_argument("--toutes-gnn", action="store_true",
+                    help="garder GNN 1 et GNN 2 (par défaut, seule la meilleure GNN, nommée « GNN »)")
     args = ap.parse_args()
     global LANGUE, MEILLEUR_GNN, METHODES
-    LANGUE, MEILLEUR_GNN = args.langue, args.meilleur_gnn
-    if MEILLEUR_GNN:
-        METHODES = [m for m in METHODES if m[0] != "gnn_ppo_residuelle"]
+    LANGUE, MEILLEUR_GNN = args.langue, not args.toutes_gnn
     cfg = load_config()
     data = json.loads((results_dir(cfg) / "planificateur.json").read_text(encoding="utf-8"))
     rows = data["assemblages"]
-    ms = mesures(rows, cfg["recompense"])
+    ms_tout = mesures(rows, cfg["recompense"])        # toutes les méthodes : tableau.csv
+    if MEILLEUR_GNN:
+        METHODES = [m for m in METHODES if m[0] != "gnn_ppo_residuelle"]
+    ms = mesures(rows, cfg["recompense"])             # méthodes des figures
     out = figures_dir(cfg) / "affiche" / ("en" if LANGUE == "en" else "")
     seed = args.graine or choisir_graine(rows)
     figure_marge(ms, out / "part_de_la_marge")
     figure_cout_securite(ms, data["resume"]["composants_au_dessus_de_T_crit"], out / "cout_securite")
     figure_exemple(rows, cfg, seed, out / "exemple_maillages")
-    pb = figure_probleme(cfg, seed, out / "probleme")
-    print("problème (1 mm) :", figure_probleme_1mm(cfg, GRAINE_SITE, out / "probleme_1mm"))
-    figure_apprentissage(out / "apprentissage")
-    if LANGUE == "en" or MEILLEUR_GNN:
-        print("figures :", out)
-        return
+    pb = figure_probleme_1mm(cfg, GRAINE_SITE, out / "probleme_1mm")
+    print("figures :", out)
 
     cols = ["methode", "penalite", "part_marge", "tps", "fois_moins_cher", "resolutions", "err_K", "manques",
             "fausses_alertes", "verdict_juste", "secondes_mediane", "mieux_que_H1", "mieux_que_2mm"]
@@ -492,9 +399,9 @@ def main():
     with open(tdir / "tableau.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(cols)
-        for m in ms:
+        for m in ms_tout:
             w.writerow([m["methode"]] + [m[c] for c in cols[1:]])
-    for m in ms:
+    for m in ms_tout:
         print(f"{m['methode']:30s} −r {m['penalite']:.4f}  marge {100 * m['part_marge']:6.0f} %  "
               f"×{m['fois_moins_cher']:5.1f}  err {m['err_K']:.3f} K  manqués {m['manques']}  "
               f"> H1 {m['mieux_que_H1']}  > 2 mm {m['mieux_que_2mm']}")
