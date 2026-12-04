@@ -112,16 +112,7 @@ everywhere, 100% for the oracle.
 
 ![Share of the achievable gain recovered by each method on 100 unseen test assemblies](figures/v3/affiche/en/part_de_la_marge.png)
 
-| Method | Penalty $-r$ | Share of the gain | Cost reduction | Mean error | Missed overheatings (of 180) | Better than H1 (of 100) |
-| --- | --- | --- | --- | --- | --- | --- |
-| Oracle | 0.105 | 100% | ×21 | 0.12 K | 0 | 97 |
-| **GNN, teacher + PPO** | **0.156** | **64%** | ×20 | 0.11 K | **0** | **86** |
-| GNN, PPO only | 0.164 | 58% | ×25 | 0.14 K | 1 | 77 |
-| Per-plate MLP | 0.177 | 49% | ×22 | 0.10 K | 1 | 77 |
-| Heuristic H1 | 0.193 | 37% | ×16 | 0.11 K | 1 | — |
-| All at 2 mm | 0.246 | 0% | ×7 | 0.06 K | 0 | 4 |
-| Planner (20 solves) | 0.452 | −147% | ×5 | 0.27 K | 3 | 1 |
-| Fine mesh (1 mm) | 1.000 | −538% | ×1 | 0 | 0 | 2 |
+![Cost reduction and missed overheatings per method](figures/v3/affiche/en/cout_securite.png)
 
 - **All learned policies beat the best hand-written rule.** With the same training, the GNN (58%)
   beats the per-plate MLP (49%): the graph helps. Teacher pre-training lifts the GNN to 64%.
@@ -148,10 +139,6 @@ is exactly what the threshold term rewards.
 - **Check that the network can represent a known rule.** A first GNN (11 tanh layers, no residual
   connections) saturated and never learned (−86%); it could not even imitate rule H1. A 3-layer
   residual network imitates H1 perfectly and, with the *same* PPO settings, learns from scratch.
-- **An oracle is an estimate, not a bound.** Re-solving its choices on another machine changes its
-  reward by about 0.006 (small Gmsh differences near a threshold), about 3 points on every share of
-  the gain; hence a single machine for all final numbers (the separate GNN evaluation in
-  [docs/rapport_reparation.md](docs/rapport_reparation.md) gives 61% and 54%).
 
 ## 7. Limitations and next steps
 
