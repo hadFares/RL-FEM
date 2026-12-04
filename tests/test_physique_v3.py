@@ -1,4 +1,4 @@
-"""T2 : composants, convection variable et récompense v3 (docs/plan_complexification.md, §2 et T2)."""
+"""Composants, convection variable et récompense v3."""
 
 import math
 from dataclasses import replace

@@ -1,5 +1,5 @@
 {
-  "_note": "Configuration de la v3 (docs/plan_complexification.md, section 1). Les valeurs de generateur (nombre, cote_mm, puissance_W, dT_crit_K, s0_mm) et recompense (beta, gamma) ne peuvent changer qu'en T7 (calibration). La configuration est gelée à la fin de T7 : voir gel.",
+  "_note": "Configuration de la v3. Les valeurs de generateur (nombre, cote_mm, puissance_W, dT_crit_K, s0_mm) et recompense (beta, gamma) ne peuvent changer qu'en T7 (calibration). La configuration est gelée à la fin de T7 : voir gel.",
   "niveaux": {
     "tailles_mm": [
       1.0,
