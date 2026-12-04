@@ -1,4 +1,4 @@
-"""PPO pour un bandit contextuel (docs/consignes_nuit.md F3, F10, §4.2, §4.3), L niveaux.
+"""PPO pour un bandit contextuel, L niveaux.
 
 Une seule étape, sans actualisation ni GAE : l'avantage d'une action est r - b(s), avec pour b(s)
 la moyenne des autres tirages du même assemblage (leave-one-out sur G tirages), puis une
