@@ -1,4 +1,4 @@
-"""Tableaux Markdown du test pour docs/rapport_reparation.md (T9), lus dans results/v3/eval_reparation.json.
+"""Tableaux Markdown du test pour docs/rapport_reparation.md, lus dans results/v3/eval_reparation.json.
 
 Lancer avec : uv run python scripts/tableaux_reparation.py [--eval results/v3/eval_reparation.json]
 """
@@ -9,11 +9,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ORDRE = ["oracle", "gnn_ppo_ft", "gnn_professeur", "gnn_ppo_residuelle", "gnn_professeur_sans_graphe", "H1", "H2",
-         "gnn_imitation_h1", "meilleur_uniforme", "gnn_ppo", "aleatoire"]
+         "gnn_imitation_h1", "meilleur_uniforme", "aleatoire"]
 NOMS = {"oracle": "oracle", "gnn_ppo_ft": "**GNN professeur + PPO (réglage fin)**", "gnn_professeur": "**GNN professeur**",
         "gnn_ppo_residuelle": "GNN résiduelle, PPO de zéro", "gnn_professeur_sans_graphe": "GNN professeur, sans graphe",
         "H1": "H1", "H2": "H2", "gnn_imitation_h1": "GNN imitation de H1", "meilleur_uniforme": "meilleur uniforme (2 mm)",
-        "gnn_ppo": "ancienne GNN PPO (v3)", "aleatoire": "aléatoire"}
+        "aleatoire": "aléatoire"}
 
 
 def pct(x):
@@ -42,8 +42,6 @@ def main():
     print("\n| écart apparié | écart de r | z | mieux / moins bien |")
     print("|---|---|---|---|")
     for key, p in e["ecarts_apparies"].items():
-        if key.startswith("gnn_ppo -") or key.startswith("gnn_imitation -"):
-            continue
         print(f"| {key} | {num(p['ecart'])} ± {num(p['erreur_type'])} | {num(p['z'], 1)} | {p['meilleur']} / {p['moins_bon']} |")
     print("\n| n | assemblages | " + " | ".join(NOMS[k] for k in rows if k not in ("oracle", "aleatoire")) + " |")
     print("|---|---|" + "---|" * len([k for k in rows if k not in ("oracle", "aleatoire")]))

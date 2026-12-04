@@ -1,11 +1,11 @@
-"""T3 de docs/plan_reparation_gnn.md : la GNN apprend-elle H1 ? (test d'architecture, aucune résolution)
+"""La GNN apprend-elle H1 ? (test d'architecture, aucune résolution)
 
 H1, avec le réglage de la calibration : niveau a sur les plaques à composant, b sur leurs voisines
 sans composant, c ailleurs. C'est une fonction exacte des entrées (nombre de composants de la
 plaque) et du graphe (voisinage) : un réseau sain doit l'apprendre à ~100 %. Graines
 d'entraînement 0 à 1 599 pour l'apprentissage, 1 600 à 1 999 tenues à l'écart ; entropie croisée,
-Adam. Trois réseaux : profond K = 11 (celui de la v3), résiduel K = 3, résiduel K = 0 (sans graphe :
-il ne peut pas distinguer « voisine » de « loin », ce qui mesure l'apport du graphe).
+Adam. Deux réseaux : résiduel K = 3, résiduel K = 0 (sans graphe : il ne peut pas distinguer
+« voisine » de « loin », ce qui mesure l'apport du graphe).
 
 Critère G1 : résiduel K = 3 >= 95 % des plaques tenues à l'écart, >= 90 % des voisines.
 
@@ -33,7 +33,7 @@ from policy import make_policy  # noqa: E402
 from train import Data, model_record  # noqa: E402
 
 N_LEARN, BATCH, LR, EVAL_EVERY = 1600, 32, 1e-3, 5
-RESEAUX = [("profonde", 11), ("residuelle", 3), ("residuelle", 0)]
+RESEAUX = [("residuelle", 3), ("residuelle", 0)]
 
 
 def accuracy(policy, data, idx, labels, h1):

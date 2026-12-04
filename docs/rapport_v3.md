@@ -4,7 +4,7 @@ Branche `complexification-modele`.
 
 > La GNN de ce rapport (architecture « profonde », K = 11) ne fonctionnait pas ; elle est remplacée
 > par la GNN résiduelle de `docs/rapport_reparation.md` (branche `reparation-gnn`). Ses modèles,
-> résultats (`results/v3/ppo/`, `results/v3/imitation/`, `results/v3/eval.json`), figures et le
+> résultats (`results/v3/ppo/`, `results/v3/imitation/`, `results/v3/eval.json`), figures, son code et le
 > journal de la v3 (écarts NDxx) ont été retirés du dépôt le 4 décembre 2026 ; tout reste dans
 > l'historique git (commit `be087e5`). Ce rapport est gardé pour la physique v3, la calibration et
 > le diagnostic de l'échec.
@@ -329,5 +329,5 @@ Code : `src/assembly.py` (plaques, composants, h(s)), `src/generator.py`, `src/m
 (L niveaux), `src/heat.py` (composants au prorata des aires, h aux points de quadrature),
 `src/env.py` (référence, termes bruts, récompense v3), `src/oracle.py` (cache des termes, oracle),
 `src/baselines.py` (uniformes, H1, H2, aléatoire), `src/graph.py` (entrées de la GNN),
-`src/policy.py`, `src/ppo.py`, `src/train.py`, `src/imitation.py`, `src/evaluate.py`,
+`src/policy.py`, `src/ppo.py`, `src/train.py`, `src/evaluate.py`,
 `src/calibration.py`, `src/config.py` (configuration, empreinte physique).

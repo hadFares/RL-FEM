@@ -1,4 +1,4 @@
-"""Figure de synthèse du test (T9) : part de la marge par méthode, lue dans results/v3/eval_reparation.json.
+"""Figure de synthèse du test : part de la marge par méthode, lue dans results/v3/eval_reparation.json.
 
 Part de la marge = (r - r(meilleur uniforme)) / (r(oracle) - r(meilleur uniforme)) : 0 % pour « tout à
 2 mm », 100 % pour l'oracle (qui a besoin de la solution fine).
@@ -19,8 +19,7 @@ METHODES = [("oracle", "oracle (solution fine, ~1 750 résolutions)"),
             ("gnn_professeur_sans_graphe", "GNN professeur, sans graphe"),
             ("H1", "H1 (règle sur les composants)"),
             ("H2", "H2 (une résolution grossière)"),
-            ("meilleur_uniforme", "meilleur uniforme (tout à 2 mm)"),
-            ("gnn_ppo", "GNN v3 (PPO, réseau mort)")]
+            ("meilleur_uniforme", "meilleur uniforme (tout à 2 mm)")]
 NOUVELLES = {"gnn_ppo_ft", "gnn_ppo_residuelle", "gnn_professeur", "gnn_professeur_sans_graphe"}
 ACCENT, NEUTRE, TEXT, TEXT_2, GRID = "#257de0", "#9c9c9c", "#191919", "#666666", "#e6e6e6"
 
