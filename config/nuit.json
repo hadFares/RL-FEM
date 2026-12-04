@@ -1,5 +1,5 @@
 {
-  "_note": "Valeurs de la nuit. recompense et ppo : vérifiées par tests/acceptance/test_garde.py (beta, lr et entropie ajustables selon les règles). Les champs null sont remplis en T2.",
+  "_note": "Valeurs de la nuit. Les champs null sont remplis en T2.",
   "recompense": {
     "alpha": 1.0,
     "beta": 0.1,

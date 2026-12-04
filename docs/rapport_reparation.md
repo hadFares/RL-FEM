@@ -1,7 +1,11 @@
 # Rapport : réparer la GNN, la pré-entraîner sur un professeur, puis PPO
 
-Branche `reparation-gnn` ; plan : `docs/plan_reparation_gnn.md`. Configuration physique v3 gelée,
-inchangée (`config/v3.json`, empreinte `bde915c09e`) ; le jeu de test n'a servi à aucun choix.
+Branche `reparation-gnn`. Configuration physique v3 gelée, inchangée (`config/v3.json`, empreinte
+`bde915c09e`) ; le jeu de test n'a servi à aucun choix.
+
+> Les modèles, résultats et diagnostics de l'ancienne GNN (architecture « profonde », K = 11) ont été
+> retirés du dépôt le 4 décembre 2026, avec le code de cette architecture ; ils restent dans
+> l'historique git (commit `be087e5`). Les chiffres qui la concernent ci-dessous viennent de là.
 
 **En bref.** La GNN de la v3 n'apprenait pas parce qu'elle était morte : 11 couches tanh sans
 connexion résiduelle, une couche saturée à 100 %, un gradient nul sur les premières couches, une
@@ -18,8 +22,7 @@ mesurable au professeur seul. Une seule graine par entraînement, 100 assemblage
 ## 1. Pourquoi la GNN v3 n'apprenait pas
 
 Mesuré sur le modèle PPO de la seconde machine (6 000 itérations, sans limite de temps : même échec
-que le rapport v3) et sur le modèle local ; figure `figures/v3/reparation/diagnostic_couches.png`,
-chiffres `results/v3/diagnostic_couches.json` (`scripts/diagnostic_couches.py`).
+que le rapport v3) et sur le modèle local.
 
 - **Le réseau est mort.** 11 couches tanh sans connexion résiduelle ni normalisation. Après PPO, la
   couche 8 est saturée à 100 % : toutes les plaques de tous les assemblages y ont le même vecteur
@@ -53,11 +56,10 @@ exacte des entrées et du graphe. Imitation sur les graines d'entraînement 0 à
 
 | réseau | plaques justes (tenues à l'écart) | composant | voisine | loin |
 |---|---|---|---|---|
-| profond K = 11 (v3) | 39,7 % | 38,1 % | 37,6 % | 45,2 % |
 | **résiduel K = 3** | **100,0 %** | 100,0 % | 100,0 % | 100,0 % |
 | résiduel K = 0 (sans graphe) | 80,8 % | 100,0 % | 77,4 % | 57,6 % |
 
-L'ancien réseau n'apprend pas même une règle exacte ; le nouveau l'apprend parfaitement ; sans
+L'ancien réseau (profond, K = 11) n'en reproduisait que 39,7 % ; le nouveau l'apprend parfaitement ; sans
 graphe, la règle « voisine » est hors de portée : le passage de messages sert.
 
 ## 3. Professeur « un pas » (T1)
@@ -173,7 +175,6 @@ uniformes 1, 2, 3 et l'action de chaque GNN évaluée (ND09), ~1 750 résolution
 | H2 | −0,195 | 35 % | 0,057 | 0,112 | 0,004 | 1 % | 100 % | 0 / 31 / 69 / 0 / 0 % |
 | GNN imitation de H1 | −0,193 | 36 % | 0,063 | 0,109 | 0,003 | 1 % | 100 % | 0 / 39 / 36 / 24 / 0 % |
 | meilleur uniforme (2 mm) | −0,246 | 0 % | 0,144 | 0,062 | 0,003 | 0 % | 100 % | tout au niveau 1 |
-| ancienne GNN PPO (v3) | −0,373 | −86 % | 0,025 | 0,190 | 0,010 | 3 % | 97 % | tout au niveau 2 |
 | aléatoire (16 tirages) | −0,810 | −382 % | 0,165 | 0,489 | 0,018 | 5 % | 96 % | 20 % chacun |
 
 **Écarts appariés** (moyenne sur les 100 assemblages ± erreur type ; assemblages où la première
@@ -194,7 +195,6 @@ méthode fait mieux / moins bien) :
 | GNN professeur − H1 | +0,007 ± 0,015 | 0,5 | 64 / 36 |
 | GNN professeur − H2 | +0,009 ± 0,015 | 0,6 | 58 / 42 |
 | GNN professeur − sans graphe | +0,004 ± 0,018 | 0,2 | 52 / 48 |
-| GNN professeur + PPO − ancienne GNN PPO | +0,217 ± 0,044 | 4,9 | 91 / 9 |
 
 **Par n** (part de la marge) :
 
@@ -242,7 +242,6 @@ Lecture :
 - T8 : lancé deux fois (sans puis avec la GNN de T7) ; l'action de chaque GNN est un départ de
   l'oracle, donc l'oracle du second passage est très légèrement meilleur (Err 0,117 K contre 0,119 K,
   même r à 1e-3 près) ; les parts de la marge des autres méthodes sont inchangées.
-  `results/v3/eval_reparation_sans_t7.json` garde le premier passage.
 
 ## 8. Fichiers et commandes
 
@@ -254,4 +253,4 @@ Lecture :
 | T6 | `uv run python src/train.py --architecture residuelle --K 3 --init results/v3/professeur_un_pas/model.pt --ecart-init 0.1 --sans-relance --lr 1e-4 --iterations 2000 --budget-minutes 70 --dossier results/v3/ppo_ft` | `results/v3/ppo_ft/` |
 | T7 | `uv run python src/train.py --architecture residuelle --K 3 --sans-relance --iterations 3000 --budget-minutes 43 --dossier results/v3/ppo_residuelle` | `results/v3/ppo_residuelle/` |
 | T8 | `uv run python src/evaluate.py --departs 1,2,3 --aleatoire 16 --gnn professeur=... --gnn professeur_sans_graphe=... --gnn ppo_ft=results/v3/ppo_ft/model_meilleur.pt --gnn imitation_h1=results/v3/h1/model.pt --gnn ppo_residuelle=results/v3/ppo_residuelle/model_meilleur.pt --sortie results/v3/eval_reparation.json --figures figures/v3/reparation` | `results/v3/eval_reparation.json`, `figures/v3/reparation/` |
-| T9 | `uv run python scripts/diagnostic_couches.py` ; `uv run python scripts/figure_marge.py` ; `uv run python scripts/tableaux_reparation.py` | figures et tableaux du rapport |
+| T9 | `uv run python scripts/figure_marge.py` ; `uv run python scripts/tableaux_reparation.py` | figures et tableaux du rapport |

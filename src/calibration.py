@@ -1,5 +1,5 @@
-"""T7 : calibration et critère de passage, sur les assemblages de calibration uniquement
-(docs/plan_complexification.md, T7). Le jeu de test n'est jamais lu ici.
+"""Calibration et critère de passage, sur les assemblages de calibration uniquement. Le jeu
+de test n'est jamais lu ici.
 
 1. Plausibilité physique (100 assemblages, références fines seulement) : ΔT_f médian dans
    [15, 80] K et 95e centile sous 200 K ; 20 à 50 % des composants au-dessus de leur T_crit ;

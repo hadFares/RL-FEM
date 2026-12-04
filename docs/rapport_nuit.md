@@ -1,6 +1,8 @@
 # Rapport de la nuit du 30 novembre au 1er décembre 2026 : politique GNN entraînée par PPO
 
-Branche `nuit-ppo-gnn` (rien n'a été poussé, `main` n'a pas été touché). Consignes : `docs/consignes_nuit.md`, plan : `PLAN.json`, journal détaillé : `PROGRESS.md`. Toutes les tâches T0 à T9 sont faites ; aucune n'est bloquée.
+Branche `nuit-ppo-gnn`. Les consignes, le plan, le journal de la nuit et les tests d'acceptation
+(`tests/acceptance/`) ont été retirés du dépôt le 4 décembre 2026 ; ils restent dans l'historique
+git (commit `be087e5`). Toutes les tâches T0 à T9 sont faites ; aucune n'est bloquée.
 
 En bref : la chaîne complète tourne (récompense, recherche exhaustive, GNN équivariant, PPO, évaluation). La politique apprend quelque chose, mais peu. Sur 100 assemblages de test, elle fait r = −0,0547, contre −0,0564 pour « tout G » et −0,0450 pour l'optimum exhaustif : elle comble environ 15 % de l'écart entre tout G et l'optimum. Elle ne choisit jamais le niveau F, et c'est là qu'est 70 % de ce qui lui manque.
 

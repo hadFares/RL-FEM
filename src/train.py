@@ -1,4 +1,4 @@
-"""Entraînement PPO de la politique GNN, v3 (docs/plan_complexification.md, T10).
+"""Entraînement PPO de la politique GNN, v3.
 
 Une itération : B assemblages du jeu d'entraînement fixe (2 000), G actions tirées par assemblage
 avec la politique courante (loi produit sur les plaques), termes calculés en parallèle (cache en
@@ -25,10 +25,12 @@ itérations ou budget.minutes_entrainement minutes cumulées ; --iterations et -
 remplacent (--budget-minutes remplace aussi la tranche : un seul lancement). Le PID est écrit dans
 results/v3/train.pid.
 
+Politique : GNN résiduelle (src/policy.py), K = 3 par défaut.
+
 Lancer avec : uv run python src/train.py [--resume] [--minutes 55] [--dossier results/v3/ppo] [--graine 0]
-              [--architecture residuelle --K 3] [--init chemin/model.pt] [--sans-relance]
+              [--K 3] [--init chemin/model.pt] [--ecart-init 0.1] [--sans-relance]
               [--lr 1e-4] [--entropie 0.01] [--iterations 2000] [--budget-minutes 70]
-(docs/plan_reparation_gnn.md, T4, T6, T7)
+Commandes des deux GNN du projet (professeur + PPO, PPO de zéro) : docs/rapport_reparation.md, section 8.
 """
 
 import parallel  # noqa: F401  (un seul fil BLAS, avant numpy)
@@ -198,9 +200,9 @@ def set_exploration(policy, data, idx, target):
     return tau, deviation(tau)
 
 
-def new_policy(cfg, data, seed, L, architecture="profonde", K=None):
+def new_policy(cfg, data, seed, L, architecture="residuelle", K=3):
     torch.manual_seed(seed)
-    policy = make_policy(len(FEATURES), cfg["K"] if K is None else K, cfg["politique"]["cachee"], L, architecture)
+    policy = make_policy(len(FEATURES), K, cfg["politique"]["cachee"], L, architecture)
     policy.set_normalization(data.x_mean, data.x_std, data.a_scale)
     return policy
 
@@ -225,8 +227,8 @@ def main():
     ap.add_argument("--dossier", default="results/v3/ppo")
     ap.add_argument("--graine", type=int, default=0)
     ap.add_argument("--sans-graphe", action="store_true", help="adjacence nulle (ablation)")
-    ap.add_argument("--architecture", choices=ARCHITECTURES, default="profonde")
-    ap.add_argument("--K", type=int, default=None, help="couches de passage de messages (défaut : K de la configuration)")
+    ap.add_argument("--architecture", choices=ARCHITECTURES, default="residuelle")
+    ap.add_argument("--K", type=int, default=3, help="couches de passage de messages")
     ap.add_argument("--init", default=None, help="model.pt de départ (pré-entraînement) : même architecture et même K")
     ap.add_argument("--ecart-init", type=float, default=None,
                     help="avec --init : probabilité moyenne qu'une plaque s'écarte de l'argmax au départ (ex. 0.1)")
@@ -240,7 +242,7 @@ def main():
     t0 = time.time()
     torch.set_num_threads(1)
     cfg = load_config()
-    K = cfg["K"] if args.K is None else args.K
+    K = args.K
     out = ROOT / args.dossier
     out.mkdir(parents=True, exist_ok=True)
     (results_dir(cfg) / "train.pid").write_text(str(os.getpid()), encoding="utf-8")
@@ -265,8 +267,8 @@ def main():
         raise SystemExit(f"--ecart-init demande --init et une valeur dans ]0, {1 - 1 / L:.2f}[")
     if args.init:
         init = torch.load(ROOT / args.init, weights_only=False)
-        if (init.get("architecture", "profonde"), init["K"]) != (args.architecture, K):
-            raise SystemExit(f"--init : {args.init} est une politique {init.get('architecture', 'profonde')} "
+        if (init.get("architecture"), init["K"]) != (args.architecture, K):
+            raise SystemExit(f"--init : {args.init} est une politique {init.get('architecture')} "
                              f"K = {init['K']}, pas {args.architecture} K = {K}")
 
     if args.resume:
@@ -274,7 +276,7 @@ def main():
         if state.get("termine"):
             print("Entraînement déjà terminé.")
             return
-        if (state.get("architecture", "profonde"), state.get("K", cfg["K"])) != (args.architecture, K):
+        if (state.get("architecture"), state.get("K")) != (args.architecture, K):
             raise SystemExit("--resume : reprendre avec les mêmes --architecture et --K que le lancement")
         state.setdefault("meilleur_r", -np.inf)
         state.setdefault("meilleur_iteration", None)

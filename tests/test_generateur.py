@@ -1,4 +1,4 @@
-"""T3 : générateur v3 (src/generator.py), docs/plan_complexification.md §1 et T3."""
+"""Générateur v3 (src/generator.py)."""
 
 import math
 

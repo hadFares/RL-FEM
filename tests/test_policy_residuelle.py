@@ -1,4 +1,4 @@
-"""T2 du plan de réparation : politique résiduelle (équivariance, lois, gradient jusqu'aux entrées)."""
+"""Politique GNN résiduelle (équivariance, lois, gradient jusqu'aux entrées)."""
 
 import pytest
 import torch
@@ -40,20 +40,17 @@ def first_layer_ratio(pol):
         A, X = random_graph(seed)
         y = torch.randint(0, L, (N,), generator=torch.Generator().manual_seed(100 + seed))
         (-pol.log_probs(A, X).gather(0, y[None, :]).mean()).backward()
-    first = pol.enc if pol.architecture == "residuelle" else torch.nn.ModuleList([pol.msg[0], pol.upd[0]])
+    first = pol.enc
     norm = lambda m: float(sum(p.grad.norm() ** 2 for p in m.parameters()) ** 0.5)  # noqa: E731
     return norm(first) / norm(pol.rho)
 
 
 def test_le_gradient_atteint_les_entrees():
-    """Non-régression de l'échec v3 : avec K = 11, l'architecture profonde ne transmet presque rien
-    à sa première couche ; la résiduelle, si."""
+    """La première couche reçoit une part non négligeable du gradient de la tête."""
     torch.manual_seed(0)
     assert first_layer_ratio(make_policy(D, 3, L=L, architecture="residuelle")) > 1e-3
-    torch.manual_seed(0)
-    assert first_layer_ratio(make_policy(D, 11, L=L, architecture="profonde")) < 1e-4
 
 
 def test_architecture_inconnue():
     with pytest.raises(ValueError):
-        make_policy(D, 3, architecture="autre")
+        make_policy(D, 3, architecture="profonde")

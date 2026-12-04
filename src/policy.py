@@ -1,13 +1,8 @@
 """Politiques GNN à passage de messages : P = softmax par sommet des scores, de forme (L, n).
 
-Deux architectures, mêmes entrées et même interface :
-
-- « profonde » (v2, v3) : Z^(0) = X standardisé, Z^(k) = tanh(upd_k([Z^(k-1)  A msg_k(Z^(k-1))])),
-  k = 1..K, scores = rho(Z^(K)). Avec K = 11, elle meurt : une couche saturée coupe à la fois
-  l'information propre à la plaque et le gradient (docs/plan_reparation_gnn.md, section 1).
-- « residuelle » : Z^(0) = enc(X̃), Z^(k) = LayerNorm(Z^(k-1) + upd_k([Z^(k-1)  Ã msg_k(Z^(k-1))])),
-  scores = rho([Z^(K)  X̃]). La connexion résiduelle et la normalisation gardent l'information et le
-  gradient jusqu'aux entrées ; X̃ arrive aussi directement à la tête. K = 0 : MLP par plaque.
+Architecture « residuelle » : Z^(0) = enc(X̃), Z^(k) = LayerNorm(Z^(k-1) + upd_k([Z^(k-1)  Ã msg_k(Z^(k-1))])),
+scores = rho([Z^(K)  X̃]). La connexion résiduelle et la normalisation gardent l'information et le
+gradient jusqu'aux entrées ; X̃ arrive aussi directement à la tête. K = 0 : MLP par plaque.
 
 msg_k, upd_k, enc et rho sont des MLP appliqués ligne par ligne ; rho est commun à tous les sommets
 et sort L scores (un par niveau de maillage). Rien ne dépend de la numérotation : permuter les
@@ -22,7 +17,7 @@ prend donc les (A, X) bruts de graph.build_graph.
 import torch
 from torch import nn
 
-ARCHITECTURES = ("profonde", "residuelle")
+ARCHITECTURES = ("residuelle",)
 
 
 def mlp(d_in: int, d_hidden: int, d_out: int) -> nn.Sequential:
@@ -30,7 +25,7 @@ def mlp(d_in: int, d_hidden: int, d_out: int) -> nn.Sequential:
 
 
 class _Policy(nn.Module):
-    """Tampons de normalisation et lois de sortie, communs aux deux architectures."""
+    """Tampons de normalisation et lois de sortie."""
 
     architecture = ""
 
@@ -64,26 +59,6 @@ class _Policy(nn.Module):
         return torch.softmax(self.logits(A, X), dim=1).T
 
 
-class GNNPolicy(_Policy):
-    architecture = "profonde"
-
-    def __init__(self, in_dim: int, K: int, hidden: int = 64, L: int = 5):
-        super().__init__(in_dim, K, L)
-        dims = [in_dim] + [hidden] * K
-        self.msg = nn.ModuleList(mlp(d, hidden, hidden) for d in dims[:-1])
-        # tanh en sortie de upd_k : Z reste borné, même pour des entrées brutes non standardisées
-        self.upd = nn.ModuleList(nn.Sequential(mlp(d + hidden, hidden, hidden), nn.Tanh()) for d in dims[:-1])
-        self.rho = mlp(hidden, hidden, L)
-        self._near_uniform_output()
-
-    def logits(self, A: torch.Tensor, X: torch.Tensor) -> torch.Tensor:
-        Z = (X - self.x_mean) / self.x_std
-        A = A * self.a_scale
-        for msg, upd in zip(self.msg, self.upd):
-            Z = upd(torch.cat([Z, A @ msg(Z)], dim=1))
-        return self.rho(Z)
-
-
 class ResGNNPolicy(_Policy):
     architecture = "residuelle"
 
@@ -112,9 +87,7 @@ class ResGNNPolicy(_Policy):
         return self.rho(torch.cat([emb[-1], emb[0]], dim=1))
 
 
-def make_policy(in_dim: int, K: int, hidden: int = 64, L: int = 5, architecture: str = "profonde") -> _Policy:
-    if architecture == "profonde":
-        return GNNPolicy(in_dim, K, hidden, L)
+def make_policy(in_dim: int, K: int, hidden: int = 64, L: int = 5, architecture: str = "residuelle") -> _Policy:
     if architecture == "residuelle":
         return ResGNNPolicy(in_dim, K, hidden, L)
     raise ValueError(f"architecture inconnue : {architecture} ({', '.join(ARCHITECTURES)})")

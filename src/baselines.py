@@ -1,4 +1,4 @@
-"""Bases de comparaison v3, toutes sans solution fine (docs/plan_complexification.md, T5).
+"""Bases de comparaison v3, toutes sans solution fine.
 
 - uniformes : chaque niveau uniforme ;
 - H1, règle sur composants : niveau a pour les plaques qui portent un composant, b pour leurs

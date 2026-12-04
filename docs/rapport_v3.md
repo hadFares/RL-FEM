@@ -1,7 +1,13 @@
 # Rapport v3 : un problème plus proche du cas industriel, et ce qu'y apporte la politique apprise
 
-Branche `complexification-modele` (poussée sur `origin` à la demande de l'utilisateur, ND05 ; `main` n'a pas été touché). Plan suivi :
-`docs/plan_complexification.md` ; journal détaillé, avec toutes les mesures : `docs/journal_v3.md`.
+Branche `complexification-modele`.
+
+> La GNN de ce rapport (architecture « profonde », K = 11) ne fonctionnait pas ; elle est remplacée
+> par la GNN résiduelle de `docs/rapport_reparation.md` (branche `reparation-gnn`). Ses modèles,
+> résultats (`results/v3/ppo/`, `results/v3/imitation/`, `results/v3/eval.json`), figures, son code et le
+> journal de la v3 (écarts NDxx) ont été retirés du dépôt le 4 décembre 2026 ; tout reste dans
+> l'historique git (commit `be087e5`). Ce rapport est gardé pour la physique v3, la calibration et
+> le diagnostic de l'échec.
 
 **En bref.** La v3 rend le problème nettement plus difficile pour les heuristiques : sur les
 100 assemblages de test (10 à 12 plaques, 2 à 8 composants, 5 niveaux de maillage), l'oracle fait
@@ -40,8 +46,6 @@ passage est réussi ; l'échec porte sur l'apprentissage, pas sur la formulation
   sont fragiles dans les deux sens.
 - La branche a été poussée sur `origin` à ta demande (ND05), alors que le plan disait de ne jamais
   pousser ; je n'ai rien poussé moi-même.
-
-Tous les écarts (ND01 à ND11) sont détaillés dans `docs/journal_v3.md`.
 
 ## 2. Ce qui change par rapport à la v2, et pourquoi
 
@@ -319,13 +323,11 @@ vont dans `results/cache/v3_<empreinte>/`, hors de git, et se recalculent).
 | T5, validation de l'oracle | `uv run python scripts/valider_oracle.py` | `results/v3/validation_oracle.json` |
 | T7, calibration (refuse de tourner sur une configuration gelée) | `uv run python src/calibration.py` | `results/v3/calibration.json` |
 | T8, références et oracle du test | `uv run python scripts/oracle_test.py --departs 1,2,3` | `results/v3/oracle_test.json` |
-| T9, imitation (version réduite) | `uv run python src/imitation.py --source calibration` | `results/v3/imitation/` |
-| T10, PPO (par tranches de 60 min au plus) | `uv run python src/train.py --minutes 58`, puis `--resume` | `results/v3/ppo/` |
-| T11, évaluation (relit les caches) | `uv run python src/evaluate.py --departs 1,2,3 --aleatoire 16` | `results/v3/eval.json`, `figures/v3/` |
+| T9 à T11, imitation, PPO et évaluation de l'ancienne GNN | résultats retirés (voir la note en tête) | |
 
 Code : `src/assembly.py` (plaques, composants, h(s)), `src/generator.py`, `src/mesh.py`
 (L niveaux), `src/heat.py` (composants au prorata des aires, h aux points de quadrature),
 `src/env.py` (référence, termes bruts, récompense v3), `src/oracle.py` (cache des termes, oracle),
 `src/baselines.py` (uniformes, H1, H2, aléatoire), `src/graph.py` (entrées de la GNN),
-`src/policy.py`, `src/ppo.py`, `src/train.py`, `src/imitation.py`, `src/evaluate.py`,
+`src/policy.py`, `src/ppo.py`, `src/train.py`, `src/evaluate.py`,
 `src/calibration.py`, `src/config.py` (configuration, empreinte physique).

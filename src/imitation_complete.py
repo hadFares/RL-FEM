@@ -1,23 +1,21 @@
 """T9 complète : imitation de l'oracle sur les assemblages d'entraînement (suite du rapport v3).
 
-Remplace la version réduite (ND07 : 35 exemples, src/imitation.py --source calibration). Deux
-étapes, lancées séparément.
+Deux étapes, lancées séparément.
 
 1. cibles. Pour chaque assemblage d'entraînement (graines 0 à n - 1) : descente plaque par plaque
    depuis un seul départ uniforme, le niveau 1 : la règle « auto » (le départ qui retrouve le plus
-   souvent l'oracle complet sur les assemblages de calibration) l'a choisi le 2 décembre (journal,
-   ND12) ; --depart auto refait ce choix (sans le cache : ~95 000 résolutions de plus). On garde
+   souvent l'oracle complet sur les assemblages de calibration) l'a choisi le 2 décembre ; --depart auto refait ce choix (sans le cache : ~95 000 résolutions de plus). On garde
    l'action finale a*, son r, le r du meilleur uniforme et les coûts par plaque (oracle.plate_costs)
        C[l, i] = r(a*) - r(a* avec la plaque i au niveau l)     (>= 0, nul au niveau de a*),
    tous déjà dans le cache : la descente a essayé ces voisins avant de s'arrêter. Incrémental :
    relancer avec un n plus grand ne calcule que les graines manquantes.
-   Avec --un-pas (professeur « un pas », docs/plan_reparation_gnn.md, T1) : pas de descente.
+   Avec --un-pas (professeur « un pas ») : pas de descente.
    Depuis le meilleur uniforme b de la calibration, C[l, i] = r(b) - r(b avec la plaque i au
    niveau l), puis a* = argmin_l C (chaque plaque prend son meilleur changement, tous appliqués
    ensemble) ; on garde C - min_l C (>= 0, nul au niveau de a*). n (L - 1) + 2 résolutions par
    assemblage au lieu de ~430.
 
-2. apprentissage. La GNN (mêmes entrées, K = 11, 64 neurones) apprend à prédire, plaque par
+2. apprentissage. La GNN résiduelle (mêmes entrées, K = 3 par défaut, 64 neurones) apprend à prédire, plaque par
    plaque, le niveau de a*, avec l'une des pertes :
      dure     entropie croisée vers le niveau de a* ;
      douce:T  entropie croisée vers q(l) ∝ exp(-C[l, i] / T) : deux niveaux presque aussi bons
@@ -33,18 +31,12 @@ Remplace la version réduite (ND07 : 35 exemples, src/imitation.py --source cali
    la courbe d'apprentissage (125, 250, 500, ... assemblages) et l'ablation sans graphe. Le jeu
    de test ne sert à aucun choix : il est évalué ensuite par src/evaluate.py.
 
-Lancer avec :
-    uv run python src/imitation_complete.py cibles --n 500      (~1 h 30 avec 10 processus)
-    uv run python src/imitation_complete.py apprentissage
-  ou, professeur « un pas » et réseau résiduel (docs/plan_reparation_gnn.md, T1 et T5) :
+Lancer avec (professeur « un pas », celui de la GNN pré-entraînée) :
     uv run python src/imitation_complete.py cibles --un-pas --n 2000 --dossier results/v3/professeur_un_pas
     uv run python src/imitation_complete.py apprentissage --dossier results/v3/professeur_un_pas
-                                  --architecture residuelle --K 3 --pertes dure,douce:0.003,regret --tailles 250,500,1000
-    uv run python src/evaluate.py --departs 1,2,3 --aleatoire 16 --imitation results/v3/imitation_complete
-                                  --sortie results/v3/eval_imitation.json --figures figures/v3/imitation_complete
-Écrit dans results/v3/imitation_complete/ : cibles.json, cibles.log, imitation.json,
-apprentissage.log, model.pt (perte retenue, tous les assemblages d'apprentissage) et
-model_sans_graphe.pt.
+                                  --pertes dure,douce:0.003,regret --tailles 250,500,1000
+Écrit dans le dossier donné : cibles.json, cibles.log, imitation.json, apprentissage.log,
+model.pt (perte retenue, tous les assemblages d'apprentissage) et model_sans_graphe.pt.
 
 Sur une machine sans le cache (results/cache/, hors de git), les deux étapes recalculent seulement
 les références fines (~0,3 s chacune) ; src/evaluate.py, lui, refait l'oracle du test
@@ -71,8 +63,7 @@ if __name__ != "__mp_main__":     # les processus de calcul (spawn) n'ont pas be
     import torch
 
     from evaluate import paired
-    from imitation import best_single_start
-    from policy import make_policy
+    from policy import ARCHITECTURES, make_policy
     from train import Data, model_record
 
 N_ARRET = 50          # graines 0 à 49 : arrêt précoce et choix de la perte
@@ -81,6 +72,26 @@ PAQUET = 100          # assemblages par paquet dans l'étape des cibles (cibles.
 EPOCHS, EVAL_EVERY, PATIENCE, LR, BATCH = 300, 5, 10, 1e-3, 16   # PATIENCE : en mesures, pas en époques
 PERTES = ["dure", "douce:0.001", "douce:0.003", "regret"]
 TAILLES = [125, 250, 500, 1000, 2000]
+
+
+def best_single_start(cfg, pool):
+    """Départ uniforme dont la descente seule retrouve le plus souvent l'action de l'oracle, sur les
+    50 assemblages de calibration de T7 (poids gelés, tout est dans le cache des termes)."""
+    rc = cfg["recompense"]
+    ev = Evaluator(cfg, pool)
+    seeds = list(range(*cfg["graines"]["calibration"]))[:50]
+    keys = ev.add([generate_assembly(s, cfg["generateur"]) for s in seeds])
+    n0 = ev.computed
+    res = run_oracle(ev, keys, {"gel": rc})
+    stats = {}
+    for lv in range(ev.L):
+        finals = [res[(k, "gel")]["finals"][tuple([lv] * len(ev.asm[k].plates))] for k in keys]
+        r_alone = np.array([ev.rewards(k, [f], rc)[0] for k, f in zip(keys, finals)])
+        r_orc = np.array([res[(k, "gel")]["r"] for k in keys])
+        stats[str(lv)] = {"egal_oracle": float(np.mean(np.isclose(r_alone, r_orc, atol=1e-12))),
+                          "perte_moyenne_r": float(np.mean(r_orc - r_alone))}
+    best = max(stats, key=lambda lv: (stats[lv]["egal_oracle"], -stats[lv]["perte_moyenne_r"]))
+    return int(best), stats, ev.computed - n0
 
 
 def make_log(path):
@@ -197,12 +208,12 @@ def argmax_actions(policy, graphs, seeds):
         return [tuple(int(v) for v in policy.log_probs(*graphs[s]).argmax(0)) for s in seeds]
 
 
-def fit(cfg, norm, graphs, targets, learn, perte, valider, seed=0, architecture="profonde", K=None):
+def fit(cfg, norm, graphs, targets, learn, perte, valider, seed=0, architecture="residuelle", K=3):
     """Adam sur la perte. Toutes les EVAL_EVERY époques, valider(policy) donne le r moyen de
     l'argmax sur les assemblages d'arrêt ; on garde l'état au meilleur r et on s'arrête après
     PATIENCE mesures sans progrès."""
     torch.manual_seed(seed)
-    policy = make_policy(len(FEATURES), cfg["K"] if K is None else K, cfg["politique"]["cachee"],
+    policy = make_policy(len(FEATURES), K, cfg["politique"]["cachee"],
                          len(level_sizes(cfg)), architecture)
     policy.set_normalization(*norm)
     opt = torch.optim.Adam(policy.parameters(), lr=LR)
@@ -281,7 +292,7 @@ def main_apprentissage(cfg, args, out):
                          "niveaux": [float(np.mean(target_levels == lv)) for lv in range(L)],
                          "resolutions_moyennes": float(np.mean([cibles[s]["resolutions"] for s in cibles]))},
               "calibration_tenus_a_l_ecart": len(seeds_cal), "tailles": tailles, "pertes": {},
-              "architecture": args.architecture, "K": cfg["K"] if args.K is None else args.K}
+              "architecture": args.architecture, "K": args.K}
     log(f"{n_max} assemblages d'apprentissage, {N_ARRET} d'arrêt, {len(seeds_cal)} de calibration tenus à l'écart ; "
         f"niveaux des cibles {' / '.join(f'{100 * u:.0f}' for u in report['cibles']['niveaux'])} %")
 
@@ -379,9 +390,9 @@ def main():
     ap.add_argument("--tailles", default=",".join(map(str, TAILLES)), help="apprentissage : points de la courbe")
     ap.add_argument("--dossier", default="results/v3/imitation_complete")
     ap.add_argument("--processus", type=int)
-    ap.add_argument("--architecture", choices=["profonde", "residuelle"], default="profonde",
-                    help="apprentissage : architecture de la GNN (docs/plan_reparation_gnn.md, T2)")
-    ap.add_argument("--K", type=int, default=None, help="apprentissage : couches (défaut : K de la configuration)")
+    ap.add_argument("--architecture", choices=ARCHITECTURES, default="residuelle",
+                    help="apprentissage : architecture de la GNN")
+    ap.add_argument("--K", type=int, default=3, help="apprentissage : couches de passage de messages")
     args = ap.parse_args()
     args.pertes = args.pertes.split(",")
     for p in args.pertes:

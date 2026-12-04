@@ -1,4 +1,4 @@
-"""Oracle v3 : descente plaque par plaque multi-départs (docs/plan_complexification.md, §2).
+"""Oracle v3 : descente plaque par plaque multi-départs.
 
 Depuis une action de départ, on essaie tous les changements de niveau d'une seule plaque
 (n (L - 1) voisins) et on garde le meilleur s'il améliore r ; on recommence jusqu'à ce que plus
